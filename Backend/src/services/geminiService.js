@@ -1,31 +1,37 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
-export const generateGeminiResponse = async (prompt) => {
+let model;
+
+const getGeminiModel = () => {
   if (!process.env.GEMINI_API_KEY) {
-    throw new Error("Missing Gemini API Key configuration.");
+    throw new Error("Missing GEMINI_API_KEY configuration.");
   }
 
-  try {
+  if (!model) {
     const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-
-    // Enforcing strict JSON output to prevent frontend parsing errors
-    const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash",
+    model = genAI.getGenerativeModel({
+      model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
       generationConfig: {
         responseMimeType: "application/json",
       },
     });
+  }
 
-    const result = await model.generateContent(prompt);
-    const response = await result.response;
+  return model;
+};
+
+export const generateGeminiResponse = async (prompt) => {
+  try {
+    const result = await getGeminiModel().generateContent(prompt);
+    const response = result.response;
     const text = response.text();
 
     if (!text) {
-      throw new Error("Empty response structure returned from Google SDK.");
+      throw new Error("Empty response returned from Gemini.");
     }
 
     return text;
   } catch (error) {
-    throw new Error(`Gemini SDK Core Error: ${error.message}`);
+    throw new Error(`Gemini SDK error: ${error.message}`);
   }
 };

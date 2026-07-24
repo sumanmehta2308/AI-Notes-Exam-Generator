@@ -1,53 +1,52 @@
 import React from "react";
-import logo from "../assets/logo.png";
 import { useNavigate } from "react-router-dom";
+import logo from "../assets/logo.png";
 
 function Footer() {
   const navigate = useNavigate();
 
   return (
-    <footer className="w-full bg-black text-gray-300 rounded-xl px-4 py-2 mt-2">
-      <div className="flex flex-col md:flex-row justify-between gap-3">
-        {/* Brand */}
-        <div>
-          <div className="flex items-center gap-2">
-            <img src={logo} className="w-7 h-7" />
-
-            <span className="text-white text-base font-semibold">
-              ExamNotes <span className="text-blue-400">AI</span>
+    <footer className="border-t border-slate-200 bg-white">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-6 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
+        <button
+          type="button"
+          onClick={() => navigate("/")}
+          className="flex items-center gap-3 text-left"
+        >
+          <img src={logo} alt="ExamNotes AI" className="h-8 w-8" />
+          <span>
+            <span className="block text-sm font-semibold text-slate-950">
+              ExamNotes AI
             </span>
-          </div>
+            <span className="block text-xs text-slate-500">
+              Built for focused academic preparation.
+            </span>
+          </span>
+        </button>
 
-          <p className="mt-1 text-xs text-gray-400 max-w-sm">
-            ExamNotes AI helps students generate exam-focused notes, revision
-            material, diagrams and printable PDFs using AI.
-          </p>
+        <div className="flex flex-wrap gap-2 text-sm">
+          <button
+            type="button"
+            onClick={() => navigate("/notes")}
+            className="rounded-lg px-3 py-2 font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-950"
+          >
+            Generator
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/history")}
+            className="rounded-lg px-3 py-2 font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-950"
+          >
+            History
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/price")}
+            className="rounded-lg px-3 py-2 font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-950"
+          >
+            Credits
+          </button>
         </div>
-
-        {/* Links */}
-        <div>
-          <h2 className="text-white font-bold text-sm mb-1">Quick Links</h2>
-
-          <div className="flex flex-col gap-1 text-sm">
-            <span
-              onClick={() => navigate("/notes")}
-              className="text-blue-400 font-bold cursor-pointer hover:text-blue-300"
-            >
-              Notes
-            </span>
-
-            <span
-              onClick={() => navigate("/history")}
-              className="text-blue-400 font-bold cursor-pointer hover:text-blue-300"
-            >
-              History
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-2 pt-1 border-t border-gray-800 text-center text-[10px] text-gray-500">
-        © 2026 ExamNotes AI. All rights reserved.
       </div>
     </footer>
   );

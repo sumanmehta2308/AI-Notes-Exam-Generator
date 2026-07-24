@@ -9,6 +9,7 @@ import {
 const creditRouter = express.Router();
 
 creditRouter.post("/order", authMiddleware, createCreditsOrder);
-creditRouter.post("/verify", authMiddleware, verifyPayment); // New verification route
+creditRouter.post("/verify", authMiddleware, verifyPayment);
 creditRouter.get("/history", authMiddleware, getTransactionHistory);
+
 export default creditRouter;

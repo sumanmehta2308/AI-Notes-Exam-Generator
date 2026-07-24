@@ -1,48 +1,97 @@
-import PdfDocument from "pdfkit";
+import mongoose from "mongoose";
+import Notes from "../models/notesModel.js";
+import { buildNotesPdfBuffer } from "../services/pdfService.js";
+import { uploadBufferToFirebaseStorage } from "../services/storageService.js";
 
-// Fixed function name and typos
 export const pdfDownload = async (req, res) => {
   try {
-    const { result, topics = [] } = req.body;
+    const { noteId, result, topic = "ExamNotesAI" } = req.body;
 
-    if (!result) {
-      return res.status(400).json({ error: "No Content Provided" });
+    if (noteId) {
+      // BUG FIX: Prevent Mongoose CastError crashes
+      if (!mongoose.Types.ObjectId.isValid(noteId)) {
+        return res
+          .status(400)
+          .json({ success: false, message: "Invalid note ID format." });
+      }
+
+      const note = await Notes.findOne({
+        _id: noteId,
+        user: req.userId,
+      }).lean();
+
+      if (!note) {
+        return res
+          .status(404)
+          .json({ success: false, message: "Note not found." });
+      }
+
+      if (note.pdfUrl) {
+        return res.status(200).json({
+          success: true,
+          cached: true,
+          downloadUrl: note.pdfUrl,
+        });
+      }
+
+      // OPTIMIZATION TARGET: This should be moved to a BullMQ worker (e.g., pdfQueue)
+      const pdfBuffer = await buildNotesPdfBuffer({
+        notesData: note.content,
+        topic: note.topic,
+      });
+
+      const upload = await uploadBufferToFirebaseStorage({
+        buffer: pdfBuffer,
+        path: `users/${req.userId}/notes/${note._id}/ExamNotesAI.pdf`,
+        contentType: "application/pdf",
+      });
+
+      // BUG FIX: Added user: req.userId to ensure strict update scope
+      await Notes.findOneAndUpdate(
+        { _id: noteId, user: req.userId },
+        {
+          $set: {
+            pdfPath: upload.path,
+            pdfUrl: upload.downloadUrl,
+            pdfGeneratedAt: new Date(),
+          },
+        }
+      );
+
+      return res.status(200).json({
+        success: true,
+        cached: false,
+        downloadUrl: upload.downloadUrl,
+      });
     }
 
-    const doc = new PdfDocument({ margin: 40 });
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader(
-      "Content-Disposition",
-      'attachment; filename="ExamNotesAI.pdf"'
-    );
+    if (result) {
+      const pdfBuffer = await buildNotesPdfBuffer({
+        notesData: result,
+        topic,
+      });
 
-    doc.pipe(res);
-    doc.fontSize(20).text("ExamNotes AI", { align: "center" });
-    doc.moveDown();
-    doc.fontSize(14).text(`Importance: ${result.importance || "N/A"}`);
-    doc.moveDown();
-    doc.fontSize(16).text("Sub Topics");
+      const upload = await uploadBufferToFirebaseStorage({
+        buffer: pdfBuffer,
+        path: `users/${req.userId}/temp/${Date.now()}-ExamNotesAI.pdf`,
+        contentType: "application/pdf",
+      });
 
-    topics.forEach((t) => {
-      doc.fontSize(12).text(`* ${t}`); // Fixed fontSixe typo and template literal syntax
+      return res.status(200).json({
+        success: true,
+        cached: false,
+        downloadUrl: upload.downloadUrl,
+      });
+    }
+
+    return res.status(400).json({
+      success: false,
+      message: "Provide valid noteId or result data.",
     });
-
-    doc.moveDown();
-    doc.fontSize(16).text("Notes");
-    doc.moveDown();
-    doc.fontSize(16).text("Revision Notes");
-    doc.moveDown();
-    doc.fontSize(16).text("Important Questions");
-    doc.moveDown();
-    doc.fontSize(16).text("Short Questions");
-    doc.moveDown();
-    doc.fontSize(16).text("Diagram Questions");
-    doc.moveDown();
-
-    doc.end();
   } catch (error) {
-    return res
-      .status(500)
-      .json({ error: `Error generating PDF: ${error.message}` }); // Fixed empty catch block
+    return res.status(500).json({
+      success: false,
+      message: `PDF processing error: ${error.message}`,
+    });
   }
 };

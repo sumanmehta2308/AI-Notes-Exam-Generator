@@ -1,71 +1,64 @@
 import React, { useState } from "react";
 import { motion } from "framer-motion";
 import { FcGoogle } from "react-icons/fc";
-import { auth, provider } from "../utils/firebase";
+import {
+  FiBarChart2,
+  FiBookOpen,
+  FiCheckCircle,
+  FiFileText,
+} from "react-icons/fi";
 import { signInWithPopup, signOut } from "firebase/auth";
-import axios from "axios";
 import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
+import { auth, provider } from "../utils/firebase";
 import { setUserData } from "../redux/userSlice";
+import { getApiErrorMessage, loginWithFirebaseToken } from "../services/api";
+import img from "../assets/img1.png";
+import logo from "../assets/logo.png";
 
-const featureIcons = {
-  credits: "💎",
-  notes: "📝",
-  project: "📁",
-  charts: "📊",
-  pdf: "📄",
-};
+const features = [
+  { icon: FiBookOpen, label: "Exam notes" },
+  { icon: FiBarChart2, label: "Charts" },
+  { icon: FiFileText, label: "PDF library" },
+];
 
 function Auth() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const [isAuthenticating, setIsAuthenticating] = useState(false);
+  const [error, setError] = useState("");
 
   const handleGoogleAuth = async () => {
     if (isAuthenticating) return;
-    let popupSuccess = false;
 
     try {
+      setError("");
       setIsAuthenticating(true);
+
+      // Explicitly clear local sessions before popping open the account selector
       try {
         await signOut(auth);
-      } catch (signOutErr) {
-        // Safe to ignore
+      } catch {
+        // Safe fallback if browser window contexts are empty
       }
 
       provider.setCustomParameters({ prompt: "select_account" });
       const response = await signInWithPopup(auth, provider);
+      const idToken = await response.user.getIdToken();
+      const user = await loginWithFirebaseToken(idToken);
 
-      if (response && response.user) {
-        popupSuccess = true;
-        const User = response.user;
-
-        const result = await axios.post(
-          `${import.meta.env.VITE_BACKEND_URL}/auth/google`,
-          { name: User.displayName, email: User.email },
-          { withCredentials: true }
-        );
-
-        dispatch(setUserData(result.data));
-        navigate("/");
-      }
+      dispatch(setUserData(user));
+      navigate("/", { replace: true });
     } catch (err) {
-      if (popupSuccess) {
-        alert(
-          `Backend Server Error: ${err.response?.data?.message || err.message}`
-        );
-      } else if (err.code === "auth/popup-blocked") {
-        alert(
-          "Your browser blocked the login popup window. Please allow popups for this site!"
-        );
-      } else if (
+      if (
         err.code === "auth/popup-closed-by-user" ||
         err.code === "auth/cancelled-popup-request"
       ) {
-        // Silently handle user closing the popup intentionally
-        console.log("User closed the popup.");
+        setError("");
+      } else if (err.code === "auth/popup-blocked") {
+        setError("Allow popups for this site to continue with Google.");
       } else {
-        alert("An error occurred during sign-in: " + err.message);
+        setError(getApiErrorMessage(err));
       }
     } finally {
       setIsAuthenticating(false);
@@ -73,104 +66,89 @@ function Auth() {
   };
 
   return (
-    <div className="min-h-screen overflow-hidden bg-white text-black px-8">
-      <motion.header
-        initial={{ opacity: 0, y: -15 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 1.5 }}
-        className="max-w-7xl mx-auto mt-8 rounded-2xl bg-black/80 backdrop-blur-xl px-8 py-6 shadow-[0_20px_45px_rgba(0,0,0,0.6)]"
-      >
-        <h1 className="text-2xl font-bold bg-gradient-to-r from-white via-gray-300 to-white bg-clip-text text-transparent">
-          ExamNotes AI
-        </h1>
-        <p className="text-sm text-gray-300 mt-1">
-          AI-powered exam oriented notes & revision
-        </p>
-      </motion.header>
+    <main className="min-h-screen bg-[#f6f7fb] text-slate-950">
+      <div className="mx-auto grid min-h-screen w-full max-w-7xl gap-8 px-4 py-6 sm:px-6 lg:grid-cols-[0.95fr_1.05fr] lg:px-8">
+        <section className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-6 shadow-sm lg:p-8">
+          <div>
+            <div className="flex items-center gap-3">
+              <img src={logo} alt="ExamNotes AI" className="h-10 w-10" />
+              <div>
+                <h1 className="text-xl font-semibold">ExamNotes AI</h1>
+                <p className="text-sm text-slate-500">
+                  Professional study workspace
+                </p>
+              </div>
+            </div>
 
-      <main className="max-w-7xl mx-auto py-10 grid grid-cols-1 lg:grid-cols-2 gap-20 items-center">
-        <motion.div
-          initial={{ opacity: 0, x: -60 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.7 }}
+            <div className="mt-16 max-w-xl">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">
+                Secure access
+              </p>
+              <h2 className="mt-3 text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
+                Sign in to generate and manage your notes.
+              </h2>
+              <p className="mt-4 text-base leading-7 text-slate-600">
+                Your account is protected with Firebase Authentication. The
+                backend receives a verified Firebase token before creating a
+                secure session.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-10">
+            {error && (
+              <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+                {error}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleGoogleAuth}
+              disabled={isAuthenticating}
+              className="inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-lg bg-slate-950 px-5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-400 sm:w-auto"
+            >
+              <FcGoogle className="h-5 w-5" />
+              {isAuthenticating ? "Signing in" : "Continue with Google"}
+            </button>
+
+            <div className="mt-6 grid gap-2 sm:grid-cols-3">
+              {features.map((feature) => (
+                <div
+                  key={feature.label}
+                  className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600"
+                >
+                  <feature.icon className="h-4 w-4 text-teal-700" />
+                  {feature.label}
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <motion.section
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="relative hidden overflow-hidden rounded-lg border border-slate-200 bg-slate-950 lg:block"
         >
-          <h1 className="text-5xl lg:text-6xl font-extrabold leading-tight bg-gradient-to-br from-black/90 via-black/60 to-black/90 bg-clip-text text-transparent">
-            Unlock Smart
-            <br /> AI Notes
-          </h1>
-
-          <motion.button
-            onClick={handleGoogleAuth}
-            disabled={isAuthenticating}
-            whileHover={!isAuthenticating ? { scale: 1.02 } : {}}
-            whileTap={!isAuthenticating ? { scale: 0.98 } : {}}
-            className={`mt-10 px-10 py-3 rounded-xl flex items-center gap-3 bg-gradient-to-br from-black/90 via-black/80 to-black/90 border border-white/10 text-white font-semibold text-lg shadow-[0_25px_60px_rgba(0,0,0,0.7)] transition-all ${
-              isAuthenticating
-                ? "opacity-50 cursor-not-allowed"
-                : "cursor-pointer hover:opacity-95"
-            }`}
-          >
-            <FcGoogle size={22} />
-            {isAuthenticating ? "Logging you in..." : "Continue With Google"}
-          </motion.button>
-
-          <p className="mt-6 max-w-xl text-lg bg-gradient-to-br from-gray-700 via-gray-500 to-gray-700 bg-clip-text text-transparent">
-            You get <span className="font-semibold">100 FREE Credits</span> to
-            create exam notes, project notes, charts, graphs and download clean
-            PDFs instantly using AI.
-          </p>
-          <p className="text-sm text-gray-500 mt-2">
-            Start with 100 free credits • Upgrade anytime for more credits •
-            Instant Access
-          </p>
-        </motion.div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
-          <Feature
-            icon={featureIcons.credits}
-            title="100 Free Credits"
-            des="Start with 100 credits to generate notes without paying"
+          <img
+            src={img}
+            alt="Generated notes preview"
+            className="h-full w-full object-cover opacity-70"
           />
-          <Feature
-            icon={featureIcons.notes}
-            title="Exam Notes"
-            des="High-yield revision-ready exam oriented notes"
-          />
-          <Feature
-            icon={featureIcons.project}
-            title="Project Notes"
-            des="Well Structured documents for assignments & projects"
-          />
-          <Feature
-            icon={featureIcons.charts}
-            title="Charts and Graphs"
-            des="Auto Generated diagrams, charts and flow graphs"
-          />
-          <Feature
-            icon={featureIcons.pdf}
-            title="Free PDF download"
-            des="Download clean, Printable PDFs"
-          />
-        </div>
-      </main>
-    </div>
-  );
-}
-
-function Feature({ icon, title, des }) {
-  return (
-    <motion.div
-      whileHover={{ y: -12, rotateX: 8, rotateY: -8, scale: 1.07 }}
-      transition={{ type: "spring", stiffness: 200, damping: 18 }}
-      className="relative rounded-2xl p-6 bg-gradient-to-br from-black/90 via-black/80 to-black/90 backdrop-blur-2xl border border-white/10 shadow-[0_30px_80px_rgba(0,0,0,0.7)] text-white"
-      style={{ transformStyle: "preserve-3d" }}
-    >
-      <div className="relative z-10" style={{ transform: "translateZ(30px)" }}>
-        <div className="text-4xl mb-3">{icon}</div>
-        <h3 className="text-lg font-semibold mb-2">{title}</h3>
-        <p className="text-gray-300 text-sm leading-relaxed">{des}</p>
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/70 to-transparent p-8 text-white">
+            <div className="mb-4 inline-flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold backdrop-blur">
+              <FiCheckCircle className="h-4 w-4 text-teal-300" />
+              Firebase Auth ready
+            </div>
+            <h3 className="max-w-xl text-3xl font-semibold tracking-tight">
+              Generate once, save to your library, download from Firebase
+              Storage.
+            </h3>
+          </div>
+        </motion.section>
       </div>
-    </motion.div>
+    </main>
   );
 }
 

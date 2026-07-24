@@ -1,28 +1,42 @@
 import React, { useEffect, useState } from "react";
 import { Route, Routes, Navigate } from "react-router-dom";
+import { onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
+import { auth } from "./utils/firebase.js"; // Linked directly to your firebase.js config
+import { getCurrentUser } from "./services/api.js"; // Linked directly to your api.js service
+import { useDispatch, useSelector } from "react-redux";
+import { setUserData } from "./redux/userSlice";
 import Home from "./pages/Home.jsx";
 import Auth from "./pages/Auth.jsx";
 import Notes from "./pages/Notes.jsx";
 import Price from "./pages/Price.jsx";
 import History from "./pages/History.jsx";
-import PaymentSuccess from "./pages/PaymentSuccess.jsx"; // ADDED IMPORT
-import PaymentFailed from "./pages/PaymentFailed.jsx"; // ADDED IMPORT
-import { getCurrentUser } from "./services/api.js";
-import { useDispatch, useSelector } from "react-redux";
+import PaymentSuccess from "./pages/PaymentSuccess.jsx";
+import PaymentFailed from "./pages/PaymentFailed.jsx";
 
 function App() {
   const dispatch = useDispatch();
   const [loading, setLoading] = useState(true);
-
   const { userData } = useSelector((state) => state.user);
 
   useEffect(() => {
-    const fetchUser = async () => {
-      await getCurrentUser(dispatch);
+    // Synchronize app state with Firebase state container on initial mount
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (firebaseUser) {
+        // Firebase session exists; attempt validation against backend cookie path
+        const success = await getCurrentUser(dispatch);
+        if (!success) {
+          // If backend says cookie is dead/invalid, terminate the residual Firebase token session
+          await firebaseSignOut(auth);
+          dispatch(setUserData(null));
+        }
+      } else {
+        // No client session found in context; enforce empty state rules
+        dispatch(setUserData(null));
+      }
       setLoading(false);
-    };
+    });
 
-    fetchUser();
+    return () => unsubscribe();
   }, [dispatch]);
 
   if (loading) {
@@ -63,7 +77,7 @@ function App() {
         element={isAuthenticated ? <Price /> : <Navigate to="/auth" replace />}
       />
 
-      {/* NEW PAYMENT ROUTES ADDED */}
+      {/* PAYMENT ROUTES */}
       <Route
         path="/payment-success"
         element={

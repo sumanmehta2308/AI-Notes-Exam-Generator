@@ -9,8 +9,11 @@ mermaid.initialize({
 const cleanMermaidChart = (diagram) => {
   if (!diagram) return "";
 
+  // BUG FIX: Strip AI markdown formatting blocks before parsing
+  let clean = diagram.replace(/```mermaid/gi, "").replace(/```/g, "");
+
   // Clean up escape characters and normalize newlines
-  let clean = diagram.replace(/\\r?\\n/g, "\n").replace(/\\"/g, '"');
+  clean = clean.replace(/\\r?\\n/g, "\n").replace(/\\"/g, '"');
 
   // Ensure the string starts with a valid Mermaid declaration
   if (
@@ -30,31 +33,38 @@ function MermaidSetup({ diagram }) {
   useEffect(() => {
     if (!diagram || !containerRef.current) return;
 
+    // BUG FIX: Track mount status to prevent race conditions and memory leaks
+    let isMounted = true;
+
     const renderDiagram = async () => {
       try {
         containerRef.current.innerHTML = "";
 
-        // Generate a valid, unique ID for Mermaid to render into
         const uniqueId = `mermaid-${Math.random()
           .toString(36)
           .substring(2, 9)}`;
         const safeChart = cleanMermaidChart(diagram);
 
-        // Render the SVG and inject it into the DOM
         const { svg } = await mermaid.render(uniqueId, safeChart);
 
-        if (containerRef.current) {
+        // Only inject into the DOM if the component hasn't been unmounted
+        if (isMounted && containerRef.current) {
           containerRef.current.innerHTML = svg;
         }
       } catch (error) {
         console.error("Mermaid rendering error:", error);
-        if (containerRef.current) {
-          containerRef.current.innerHTML = `<p class="text-red-500 text-sm">Failed to render diagram.</p>`;
+        if (isMounted && containerRef.current) {
+          containerRef.current.innerHTML = `<p class="text-red-500 text-sm font-semibold text-center">Failed to render diagram.</p>`;
         }
       }
     };
 
     renderDiagram();
+
+    // Cleanup function runs when component unmounts or before next effect
+    return () => {
+      isMounted = false;
+    };
   }, [diagram]);
 
   return (

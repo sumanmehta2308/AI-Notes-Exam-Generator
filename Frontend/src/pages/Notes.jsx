@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
@@ -7,6 +7,7 @@ import {
   generateNotesApi,
   downloadPdf,
   getSingleNoteApi,
+  getJobStatusApi,
 } from "../services/api.js";
 import Form from "../components/Form.jsx";
 import MermaidSetup from "../components/MermaidSetup.jsx";
@@ -18,14 +19,19 @@ function Notes() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { userData } = useSelector((state) => state.user);
-
   const [searchParams] = useSearchParams();
   const noteId = searchParams.get("id");
 
+  // Existing States
   const [generatedNotes, setGeneratedNotes] = useState(null);
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
+
+  // ✅ ADDED: Missing States & Refs to fix ReferenceErrors
+  const [progressMessage, setProgressMessage] = useState("");
+  const [status, setStatus] = useState("idle");
+  const pollTimerRef = useRef(null);
 
   const credits = userData?.credits;
 
@@ -37,7 +43,6 @@ function Notes() {
         setError("");
         try {
           const data = await getSingleNoteApi(noteId);
-          // Assuming your backend returns { content: {...}, topic: "..." }
           setGeneratedNotes(data.content);
         } catch (err) {
           setError("Failed to load this note. It may have been deleted.");
@@ -71,27 +76,109 @@ function Notes() {
     return () => clearInterval(interval);
   }, [loading, noteId]);
 
+  // ✅ ADDED: Cleanup the polling timer if the user leaves the page
+  useEffect(() => {
+    return () => {
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Recursive polling function to check background job status
+  const pollJobStatus = async (jobId) => {
+    try {
+      const res = await getJobStatusApi(jobId);
+
+      console.log("Job Status Response:", res);
+
+      if (!res) {
+        throw new Error("No response received from server.");
+      }
+
+      const { state, result, failedReason } = res;
+
+      switch (state) {
+        case "delayed": // ✅ ADDED THIS LINE
+        case "waiting":
+        case "active":
+          setProgressMessage(
+            state === "waiting"
+              ? "Queued for AI generation..."
+              : state === "delayed"
+              ? "API limit reached, retrying automatically..."
+              : "Generating notes with AI..."
+          );
+
+          pollTimerRef.current = setTimeout(() => {
+            pollJobStatus(jobId);
+          }, 2500);
+          break;
+
+        case "completed":
+          if (!result) {
+            throw new Error("Result not found.");
+          }
+
+          setGeneratedNotes(result.content);
+          setStatus("completed");
+          setLoading(false);
+          navigate(`/notes?id=${result.noteId}`, { replace: true });
+          break;
+
+        case "failed":
+          throw new Error(failedReason || "Failed to generate notes.");
+
+        default:
+          throw new Error(`Unknown job status: ${state}`);
+      }
+    } catch (error) {
+      console.error("Status check failed:", error);
+      setStatus("failed");
+      setLoading(false); // Stop loading on error
+      // ✅ FIXED: Safely extract error message without needing an external helper function
+      setError(
+        error?.response?.data?.message || error.message || "An error occurred"
+      );
+    }
+  };
+
   const handleGenerate = async (formData) => {
     setLoading(true);
     setError("");
     setGeneratedNotes(null);
+    setProgress(0);
+    setStatus("loading");
 
     try {
       const responseData = await generateNotesApi(formData);
-      if (responseData.success) {
-        setProgress(100);
-        setGeneratedNotes(responseData.data);
-        dispatch(updateCredits(responseData.remainingCredits));
 
-        navigate(`/notes?id=${responseData.noteId}`, { replace: true });
+      if (responseData.success) {
+        // Update credits immediately upon queuing the job
+        if (responseData.remainingCredits !== undefined) {
+          dispatch(updateCredits(responseData.remainingCredits));
+        }
+
+        // If the backend returned a jobId, begin polling
+        if (responseData.jobId) {
+          pollJobStatus(responseData.jobId);
+        }
+        // Fallback if the backend executed synchronously
+        else if (responseData.data) {
+          setProgress(100);
+          setGeneratedNotes(responseData.data);
+          setStatus("completed");
+          setLoading(false);
+          navigate(`/notes?id=${responseData.noteId}`, { replace: true });
+        }
       }
     } catch (err) {
       setError(
         err.response?.data?.message ||
-          "Failed to generate notes. Please check credits or try again."
+          "Failed to start generation. Please check credits or try again."
       );
-    } finally {
       setLoading(false);
+      setStatus("failed");
     }
   };
 
@@ -153,7 +240,9 @@ function Notes() {
             >
               <div className="flex justify-between items-end mb-3">
                 <div>
-                  <h4 className="text-blue-400 font-bold">AI Processing...</h4>
+                  <h4 className="text-blue-400 font-bold">
+                    {progressMessage || "AI Processing..."}
+                  </h4>
                 </div>
                 <span className="text-2xl font-black text-white">
                   {progress}%
@@ -267,7 +356,7 @@ function Notes() {
                   </h3>
                   <div className="flex gap-2">
                     <button
-                      onClick={() => downloadPdf(generatedNotes)}
+                      onClick={() => downloadPdf(generatedNotes, noteId)}
                       className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold shadow-md hover:shadow-lg transition-all duration-300 flex items-center gap-2"
                     >
                       📄 Download PDF

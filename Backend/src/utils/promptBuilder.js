@@ -28,7 +28,7 @@ ${
 Return ONLY a valid JSON object. Do not add explanations or text outside the JSON.
 
 {
-  "importance": "⭐⭐⭐⭐⭐",
+  "importance": "5/5",
   "shortQuestions": ["Question 1", "Question 2", "Question 3"],
   "longQuestions": ["Descriptive Q1", "Descriptive Q2"],
   "diagramQuestion": "Describe the required diagram.",
@@ -44,19 +44,20 @@ Return ONLY a valid JSON object. Do not add explanations or text outside the JSO
 [MERMAID DIAGRAM RULE]
 ${
   includeDiagram
-    ? `Generate STRICTLY valid Mermaid flowchart syntax inside "mermaidChart".
-RULES for Mermaid:
-1. Always start with 'graph TD' or 'graph LR'.
-2. Node text MUST be wrapped in brackets and quotes. Example: A["Indo-Gangetic Plains"] --> B["Deccan"]
-3. NO floating text, NO unescaped characters, NO spaces outside of brackets.
-4. Keep the diagram logic simple and structurally valid.`
+    ? `Generate strictly valid Mermaid flowchart syntax inside "mermaidChart".
+Rules:
+1. Always start with "graph TD" or "graph LR".
+2. Node text must be wrapped in brackets and quotes. Example: A["Cell"] --> B["Nucleus"]
+3. No floating text, no unescaped characters, no spaces outside brackets.
+4. Keep the diagram simple and valid.`
     : `Return "mermaidChart": ""`
 }
+
 [CHART RULE]
 ${
   includeCharts
-    ? `Generate Recharts compatible chart data.`
-    : `Return empty dataPoints array.`
+    ? "Generate Recharts compatible chart data."
+    : "Return an empty dataPoints array."
 }
 
 [NOTES FORMAT]
@@ -68,7 +69,7 @@ The notes field must contain:
 ## Disadvantages
 ## Applications
 ## Exam Important Points
-Use markdown headings, **bold** text, and bullet points.
+Use markdown headings, bold text, and bullet points.
 Generate the JSON now.
 `;
 };

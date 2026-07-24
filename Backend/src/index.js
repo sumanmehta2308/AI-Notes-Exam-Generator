@@ -1,8 +1,13 @@
+import "dotenv/config";
 import express from "express";
 import dotenv from "dotenv";
 dotenv.config();
+
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import compression from "compression";
+import helmet from "helmet";
+import mongoose from "mongoose";
 
 import connectDb from "./utils/connectDb.js";
 import authRouter from "./routes/authRoutes.js";
@@ -11,54 +16,88 @@ import notesRouter from "./routes/generateRoutes.js";
 import historyRouter from "./routes/historyRoutes.js";
 import pdfRouter from "./routes/pdfRoutes.js";
 import creditRouter from "./routes/creditsRoutes.js";
-
+import { globalLimiter } from "./middleware/rateLimit.js";
+import { errorHandler, notFound } from "./middleware/errorMiddleware.js";
+import { closeRedisConnection } from "./config/redis.js";
+// START THE WORKER PROCESS
+import "./workers/notesWorker.js";
 const app = express();
+// Required when Express is behind Render/Railway/Firebase/NGINX/ALB proxies.
+app.set("trust proxy", 1);
 
-// 1. ADD THIS MIDDLEWARE to fix the window.close() COOP errors
-app.use((req, res, next) => {
-  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
-  res.setHeader("Cross-Origin-Embedder-Policy", "unsafe-none");
-  next();
-});
-
-app.use(express.json());
-app.use(cookieParser());
-
-// CORS configuration remains the same
 app.use(
-  cors({
-    origin: [
-      "https://ai-notes-exam-generator.vercel.app",
-      "http://localhost:5173",
-    ],
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  helmet({
+    crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
+    crossOriginEmbedderPolicy: false,
   })
 );
 
+app.use(compression());
+app.use(express.json({ limit: "1mb" }));
+app.use(cookieParser());
+app.use(globalLimiter);
+
+const allowedOrigins = (process.env.CLIENT_ORIGIN || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin))
+        return callback(null, true);
+      return callback(new Error(`CORS blocked origin: ${origin}`));
+    },
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  })
+);
+
+app.get("/", (req, res) => {
+  res.json({ message: "ExamNotes AI Backend Running" });
+});
+
+app.get("/healthz", (req, res) => {
+  res.json({
+    ok: true,
+    uptime: process.uptime(),
+    mongoState: mongoose.connection.readyState,
+  });
+});
+
+app.use("/auth", authRouter);
+app.use("/user", userRouter);
+app.use("/notes", notesRouter);
+app.use("/history", historyRouter);
+app.use("/pdf", pdfRouter);
+app.use("/credit", creditRouter);
+
+app.use(notFound);
+app.use(errorHandler);
+
 const startServer = async () => {
-  try {
-    await connectDb();
-    const port = process.env.PORT || 8000;
+  await connectDb();
 
-    app.get("/", (req, res) => {
-      res.json({ message: "ExamNotes AI Backend Running" });
+  const port = process.env.PORT || 8000;
+  const server = app.listen(port, () => {
+    console.log(`[ExamNotes] API running on port ${port}`);
+  });
+
+  const shutdown = async () => {
+    console.log("[ExamNotes] Shutting down API...");
+    server.close(async () => {
+      await closeRedisConnection();
+      await mongoose.disconnect();
+      process.exit(0);
     });
+  };
 
-    app.use("/auth", authRouter);
-    app.use("/user", userRouter);
-    app.use("/notes", notesRouter);
-    app.use("/history", historyRouter);
-    app.use("/pdf", pdfRouter);
-    app.use("/credit", creditRouter);
-
-    app.listen(port, () => {
-      console.log(
-        `[SK-SUMAN-NITR-2026-B10] Server running smoothly on port: ${port}`
-      );
-    });
-  } catch (error) {
-    console.error("Startup Failed", error);
-  }
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
 };
-startServer();
+
+startServer().catch((error) => {
+  console.error("Startup failed:", error);
+  process.exit(1);
+});

@@ -1,99 +1,108 @@
+import crypto from "crypto";
 import User from "../models/userModel.js";
-import Notes from "../models/notesModel.js";
-import { buildPrompt } from "../utils/promptBuilder.js";
-import { generateGeminiResponse } from "../services/geminiService.js";
+import { notesQueue } from "../queues/notesQueue.js";
 
-const generateController = async (req, res) => {
+const GENERATION_COST = 10;
+
+const cleanText = (value = "", maxLength = 500) =>
+  String(value).trim().slice(0, maxLength);
+
+export const generateController = async (req, res) => {
   try {
-    const {
-      topic,
-      description,
-      classLevel,
-      examType,
-      revisionNotes = false,
-      includeDiagram = false,
-      includeCharts = false,
-    } = req.body;
+    const request = {
+      topic: cleanText(req.body.topic, 120),
+      description: cleanText(req.body.description, 1000),
+      classLevel: cleanText(req.body.classLevel, 80),
+      examType: cleanText(req.body.examType, 80),
+      revisionNotes: Boolean(req.body.revisionNotes),
+      includeDiagram: Boolean(req.body.includeDiagram),
+      includeCharts: Boolean(req.body.includeCharts),
+    };
 
-    if (!topic) {
+    if (!request.topic) {
       return res
         .status(400)
-        .json({ success: false, message: "Topic is required" });
+        .json({ success: false, message: "Topic is required." });
     }
 
-    const user = await User.findById(req.userId);
+    // Atomic credit reservation. This is safe under high concurrency.
+    const user = await User.findOneAndUpdate(
+      { _id: req.userId, credits: { $gte: GENERATION_COST } },
+      { $inc: { credits: -GENERATION_COST } },
+      { new: true, select: "credits" }
+    );
+
     if (!user) {
-      return res
-        .status(404)
-        .json({ success: false, message: "User not found" });
-    }
-
-    if (!user.credits || user.credits < 10) {
       return res.status(403).json({
         success: false,
-        message:
-          "Insufficient Credits. Minimum 10 credits required to generate AI notes.",
+        message: "Insufficient credits. Minimum 10 credits required.",
       });
     }
 
-    const prompt = buildPrompt({
-      topic,
-      description,
-      classLevel,
-      examType,
-      revisionNotes,
-      includeDiagram,
-      includeCharts,
-    });
+    const idempotencyKey =
+      req.headers["idempotency-key"] ||
+      crypto
+        .createHash("sha256")
+        .update(`${req.userId}:${Date.now()}`)
+        .digest("hex");
 
-    const aiResponseRaw = await generateGeminiResponse(prompt);
+    const job = await notesQueue.add(
+      "generate-notes",
+      {
+        userId: req.userId,
+        request,
+        cost: GENERATION_COST,
+      },
+      {
+        jobId: String(idempotencyKey),
+      }
+    );
 
-    let jsonString = aiResponseRaw;
-    const jsonMatch = aiResponseRaw.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      jsonString = jsonMatch[0];
-    }
-
-    let parsedNotesData;
-    try {
-      parsedNotesData = JSON.parse(jsonString);
-    } catch (parseError) {
-      return res.status(500).json({
-        success: false,
-        message: "AI failed to format notes correctly. Please try again.",
-      });
-    }
-
-    const notes = await Notes.create({
-      user: user._id,
-      topic,
-      description,
-      classLevel,
-      examType,
-      revisionMode: revisionNotes,
-      includeDiagrams: includeDiagram,
-      includeCharts: includeCharts,
-      content: parsedNotesData,
-    });
-
-    user.credits -= 10;
-    if (!Array.isArray(user.notes)) user.notes = [];
-    user.notes.push(notes._id);
-    await user.save();
-
-    return res.status(200).json({
+    return res.status(202).json({
       success: true,
-      data: parsedNotesData,
-      noteId: notes._id,
+      queued: true,
+      jobId: job.id,
       remainingCredits: user.credits,
+      message: "Notes generation started. Poll /notes/job/:jobId.",
     });
   } catch (error) {
-    console.log("FULL ERROR:", error);
     return res.status(500).json({
       success: false,
-      message: "An internal server error occurred.",
-      error: error.message,
+      message: `Failed to queue notes generation: ${error.message}`,
     });
   }
 };
+
+export const getGenerationStatus = async (req, res) => {
+  try {
+    const job = await notesQueue.getJob(req.params.jobId);
+
+    if (!job) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Job not found." });
+    }
+
+    if (String(job.data.userId) !== String(req.userId)) {
+      return res.status(403).json({ success: false, message: "Forbidden." });
+    }
+
+    const state = await job.getState();
+
+    return res.status(200).json({
+      success: true,
+      jobId: job.id,
+      state,
+      progress: job.progress,
+      result: job.returnvalue || null,
+      failedReason: job.failedReason || null,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: `Failed to fetch job status: ${error.message}`,
+    });
+  }
+};
+
 export default generateController;

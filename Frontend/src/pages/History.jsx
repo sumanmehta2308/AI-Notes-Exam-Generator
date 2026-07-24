@@ -12,8 +12,6 @@ function History() {
   const [historyNotes, setHistoryNotes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
-  // NEW: State for the success message
   const [successMessage, setSuccessMessage] = useState("");
 
   const handleDelete = async (e, id) => {
@@ -22,7 +20,6 @@ function History() {
       await deleteHistoryApi(id);
       setHistoryNotes((prev) => prev.filter((note) => note._id !== id));
 
-      // NEW: Show the success message and hide it after 3 seconds
       setSuccessMessage("History deleted successfully!");
       setTimeout(() => {
         setSuccessMessage("");
@@ -68,7 +65,6 @@ function History() {
           Your Saved Notes
         </h2>
 
-        {/* NEW: Animated Success Banner */}
         <AnimatePresence>
           {successMessage && (
             <motion.div
@@ -91,7 +87,7 @@ function History() {
             You haven't generated any notes yet.
           </p>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pb-20">
             {historyNotes.map((note, index) => (
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
@@ -99,13 +95,13 @@ function History() {
                 transition={{ delay: index * 0.1 }}
                 key={note._id}
                 onClick={() => navigate(`/notes?id=${note._id}`)}
-                className="bg-white/10 border border-white/20 rounded-xl p-5 hover:bg-white/15 transition cursor-pointer relative"
+                className="bg-white/10 border border-white/20 rounded-xl p-5 hover:bg-white/15 transition cursor-pointer relative pb-16"
               >
                 <div className="flex justify-between items-start mb-3">
-                  <h3 className="text-xl font-medium text-green-400">
+                  <h3 className="text-xl font-medium text-green-400 line-clamp-1 pr-16">
                     {note.topic}
                   </h3>
-                  <span className="text-xs text-gray-500 bg-black/40 px-2 py-1 rounded-md">
+                  <span className="text-xs text-gray-500 bg-black/40 px-2 py-1 rounded-md whitespace-nowrap">
                     {new Date(note.createdAt).toLocaleDateString()}
                   </span>
                 </div>
@@ -123,12 +119,28 @@ function History() {
                   Notes generated successfully.
                 </div>
 
-                <button
-                  onClick={(e) => handleDelete(e, note._id)}
-                  className="absolute bottom-4 right-4 px-4 py-2 rounded-lg bg-red-500/20 border border-red-400/30 text-red-400 hover:bg-red-500 hover:text-white transition font-medium text-sm"
-                >
-                  Delete
-                </button>
+                {/* Updated Action Buttons Section */}
+                <div className="absolute bottom-4 right-4 flex gap-3 z-10">
+                  {note.pdfUrl && (
+                    <a
+                      href={note.pdfUrl}
+                      download
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="px-4 py-2 rounded-lg bg-teal-500/20 border border-teal-400/30 text-teal-400 hover:bg-teal-500 hover:text-white transition font-medium text-sm flex items-center gap-2"
+                    >
+                      📄 Download PDF
+                    </a>
+                  )}
+
+                  <button
+                    onClick={(e) => handleDelete(e, note._id)}
+                    className="px-4 py-2 rounded-lg bg-red-500/20 border border-red-400/30 text-red-400 hover:bg-red-500 hover:text-white transition font-medium text-sm"
+                  >
+                    Delete
+                  </button>
+                </div>
               </motion.div>
             ))}
           </div>

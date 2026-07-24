@@ -1,156 +1,123 @@
 import React from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
+import { useSelector } from "react-redux";
+import {
+  FiArrowRight,
+  FiBookOpen,
+  FiClock,
+  FiCreditCard,
+  FiFileText,
+} from "react-icons/fi";
 import NavBar from "../components/NavBar";
 import Footer from "../components/Footer";
 import img from "../assets/img1.png";
 
-const featureIcons = {
-  notes: "📚",
-  project: "📁",
-  charts: "📊",
-  pdf: "📥",
-};
-
 function Home() {
   const navigate = useNavigate();
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: { staggerChildren: 0.15 },
-    },
-  };
-
-  const itemVariants = {
-    hidden: { opacity: 0, y: 20 },
-    visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: "out" } },
-  };
+  const { userData } = useSelector((state) => state.user);
 
   return (
-    // Locked viewport screen to prevent native browser scrolling
-    <div className="relative min-h-screen bg-white text-black flex flex-col px-4 md:px-8 overflow-x-hidden overflow-y-auto md:overflow-hidden">
-      {/* Top Section: Header Navbar */}
-      <div>
-        <NavBar />
-      </div>
+    // Locked to exactly 1 screen height
+    <div className="flex h-screen flex-col overflow-hidden bg-[#f6f7fb] text-slate-950">
+      <NavBar />
 
-      {/* Main Container: Pulled closer to the top with minimized vertical padding */}
-      <div className="flex-1 max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-2 gap-6 items-center py-6 md:py-2">
-        {/* Left Side Content */}
-        <motion.div
-          initial="hidden"
-          animate="visible"
-          variants={containerVariants}
-          className="flex flex-col items-start text-left"
-        >
-          <motion.h1
-            variants={itemVariants}
-            className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight bg-gradient-to-br from-black via-gray-700 to-black/90 bg-clip-text text-transparent leading-tight"
+      {/* 'justify-center' keeps everything perfectly centered without massive gaps */}
+      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center gap-8 px-4 py-6 sm:px-6 lg:px-8">
+        {/* Top Hero Section */}
+        <section className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="flex flex-col justify-center rounded-xl border border-slate-200 bg-white p-8 shadow-sm"
           >
-            Create Smart <br />
-            <span className="bg-gradient-to-r from-gray-900 via-gray-600 to-gray-900 bg-clip-text">
-              AI Notes
-            </span>{" "}
-            In Seconds
-          </motion.h1>
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-teal-700">
+              Workspace Dashboard
+            </p>
+            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
+              Welcome back
+              {userData?.name ? `, ${userData.name.split(" ")[0]}` : ""}.
+            </h1>
+            <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-600">
+              Generate structured notes, diagrams, charts, and cached PDFs from
+              one workspace. AI generation runs through the backend queue so the
+              interface stays responsive.
+            </p>
 
-          <motion.p
-            variants={itemVariants}
-            className="mt-4 text-base text-gray-600 max-w-lg leading-relaxed"
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => navigate("/notes")}
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-slate-950 px-6 text-sm font-semibold text-white transition hover:bg-slate-800"
+              >
+                Start generating
+                <FiArrowRight className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/history")}
+                className="inline-flex min-h-12 items-center justify-center rounded-lg border border-slate-300 px-6 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+              >
+                Open library
+              </button>
+            </div>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.08 }}
+            className="hidden overflow-hidden rounded-xl border border-slate-200 bg-slate-950 shadow-sm sm:block lg:h-72"
           >
-            Generate exam-focused notes, project documentation, auto-layout flow
-            diagrams, and revision-ready content using artificial
-            intelligence—built faster, cleaner, and smarter.
-          </motion.p>
-
-          <motion.button
-            variants={itemVariants}
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => navigate("/notes")}
-            // onClick={() => navigate("/dashboard")}
-            className="mt-6 px-8 py-3 rounded-xl bg-gradient-to-br from-black/95 via-black/80 to-black/95 border border-white/10 text-white font-semibold text-sm shadow-[0_15px_40px_rgba(0,0,0,0.25)] cursor-pointer hover:opacity-95 transition-opacity"
-          >
-            Get Started Free
-          </motion.button>
-        </motion.div>
-
-        {/* Right Side Image Showcase */}
-        <motion.div
-          initial={{ opacity: 0, x: 40, scale: 0.95 }}
-          animate={{ opacity: 1, x: 0, scale: 1 }}
-          transition={{ duration: 0.8, ease: "easeOut", delay: 0.2 }}
-          className="relative w-full flex justify-center lg:justify-end max-h-[38vh] lg:max-h-full overflow-hidden"
-        >
-          <div className="relative rounded-2xl p-1.5 bg-gradient-to-br from-black/5 to-black/10 border border-black/5 shadow-[0_20px_50px_rgba(0,0,0,0.12)]">
             <img
               src={img}
-              alt="ExamNotes AI Tool Preview"
-              className="w-full max-w-[440px] max-h-[32vh] lg:max-h-[42vh] h-auto rounded-xl object-cover"
+              alt="ExamNotes AI preview"
+              className="h-full w-full object-cover opacity-80"
             />
-          </div>
-        </motion.div>
-      </div>
+          </motion.div>
+        </section>
 
-      {/* Feature Grid Area */}
-      <section className="max-w-7xl mx-auto w-full border-t border-gray-100 pt-2 pb-1 flex justify-center">
-        {/* <section className="relative min-h-screen bg-white text-black flex flex-col px-6 md:px-12 overflow-y-auto"> */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full justify-items-center">
-          <Feature
-            icon={featureIcons.notes}
-            title="Exam Notes"
-            des="Generate smart exam notes with important topics, key concepts, summaries, and revision points to help students prepare faster and improve learning efficiency."
+        {/* Workflow Items - Tightly packed below the hero */}
+        <section className="grid gap-4 lg:grid-cols-4">
+          <WorkflowItem
+            icon={FiBookOpen}
+            title="Notes"
+            text="Topic-aware summaries, short questions, long questions, and revision sections."
           />
+          <WorkflowItem
+            icon={FiFileText}
+            title="PDFs"
+            text="Generated PDFs are uploaded once and reused through Firebase Storage URLs."
+          />
+          <WorkflowItem
+            icon={FiClock}
+            title="Queue"
+            text="Requests move through BullMQ workers instead of blocking the API."
+          />
+          <WorkflowItem
+            icon={FiCreditCard}
+            title="Credits"
+            text="Paid credits unlock normal generation; zero-credit users stay on free quota."
+          />
+        </section>
+      </main>
 
-          <Feature
-            icon={featureIcons.project}
-            title="Projects"
-            des="Create professional project documents with proper structure, explanations, ideas, and organized content that supports academic work and practical development requirements."
-          />
-
-          <Feature
-            icon={featureIcons.charts}
-            title="Charts & Graphs"
-            des="Convert complex information into simple charts, graphs, and visual diagrams that make concepts easier to understand and improve overall clarity."
-          />
-
-          <Feature
-            icon={featureIcons.pdf}
-            title="PDF Downloads"
-            des="Download clean and well-formatted PDF files for easy reading, offline access, sharing, and managing important study materials efficiently."
-          />
-        </div>
-      </section>
-      {/* Expanded Footer Buffer Space to give you plenty of structural room */}
-      <div className="w-full">
-        <Footer />
-      </div>
+      <Footer />
     </div>
   );
 }
-// Compact, Professional, Fixed-Height Tile with Larger Content Focus
-function Feature({ icon, title, des }) {
+
+// Kept only the WorkflowItem component since StatusPanel is removed
+function WorkflowItem({ icon: Icon, title, text }) {
   return (
-    <motion.div
-      whileHover={{ y: -5, scale: 1.01 }}
-      transition={{ type: "spring", stiffness: 300, damping: 25 }}
-      className="relative w-full max-w-[220px] rounded-xl p-4 bg-gradient-to-br from-black/95 via-black/85 to-black/95 border border-white/10 shadow-[0_12px_24px_rgba(0,0,0,0.3)] text-white flex flex-col gap-2 overflow-hidden"
-    >
-      {/* Header */}
-      <div className="flex items-center gap-2 w-full">
-        <span className="text-3xl select-none">{icon}</span>
-
-        <h3 className="text-base sm:text-lg font-bold text-white tracking-wide leading-tight">
-          {title}
-        </h3>
+    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-200 hover:shadow-md">
+      <div className="flex items-center gap-3">
+        <Icon className="h-5 w-5 text-teal-700" />
+        <h3 className="text-base font-semibold text-slate-950">{title}</h3>
       </div>
-
-      {/* Description */}
-      <p className="text-gray-300  sm:text-[14px] leading-5 font-normal">
-        {des}
-      </p>
-    </motion.div>
+      <p className="mt-3 text-sm leading-6 text-slate-600">{text}</p>
+    </div>
   );
 }
+
 export default Home;

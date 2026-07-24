@@ -1,17 +1,19 @@
 import React, { useState } from "react";
 import { motion } from "framer-motion";
-
+import { useNavigate } from "react-router-dom";
+import { useSelector } from "react-redux";
 function Form({ onSubmit, loading }) {
   const [topic, setTopic] = useState("");
   const [description, setDescription] = useState(""); // New Field
   const [classLevel, setClassLevel] = useState("");
   const [examType, setExamType] = useState("");
-
   const [revisionNotes, setRevisionNotes] = useState(false);
   const [includeDiagram, setIncludeDiagram] = useState(false);
   const [includeChart, setIncludeChart] = useState(false);
   const [formError, setFormError] = useState("");
-
+  const navigate = useNavigate();
+  const { userData } = useSelector((state) => state.user);
+  const credits = Number(userData?.credits || 0);
   const handleSubmit = (e) => {
     e.preventDefault();
     setFormError("");
@@ -164,16 +166,28 @@ function Form({ onSubmit, loading }) {
           {formError && (
             <p className="text-red-400 text-center font-medium">{formError}</p>
           )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-4 rounded-xl bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 text-white text-lg font-bold shadow-xl hover:scale-[1.02] transition disabled:bg-gray-500"
-          >
-            {loading
-              ? "Generating AI Notes..."
-              : "Generate Professional AI Notes"}
-          </button>
+          <div className="flex flex-col sm:flex-row gap-4">
+            <button
+              type="submit"
+              disabled={loading}
+              className="flex-1 py-4 rounded-xl bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 text-white text-lg font-bold shadow-xl hover:scale-[1.02] transition disabled:bg-gray-500"
+            >
+              {loading
+                ? "Generating AI Notes..."
+                : "Generate Professional AI Notes"}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/price")}
+              className={`flex min-h-[56px] items-center justify-center gap-2 rounded-xl border px-6 text-sm font-semibold whitespace-nowrap transition ${
+                credits <= 0
+                  ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                  : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+              }`}
+            >
+              Buy Credits
+            </button>
+          </div>
         </form>
       </motion.div>
     </div>
