@@ -12,11 +12,12 @@ import {
   FiX,
   FiDownload,
 } from "react-icons/fi";
+import { signOut as firebaseSignOut } from "firebase/auth";
+import { auth } from "../utils/firebase";
 import logo from "../assets/logo.png";
 import { setUserData } from "../redux/userSlice";
 import { logoutApi } from "../services/api";
 
-// Removed History from main nav to keep it clean; it's now in the profile dropdown
 const navItems = [
   { label: "Generator", path: "/notes", icon: FiBookOpen },
   { label: "Credits", path: "/price", icon: FiCreditCard },
@@ -35,6 +36,7 @@ function NavBar() {
   const handleSignOut = async () => {
     try {
       await logoutApi();
+      await firebaseSignOut(auth);
     } finally {
       dispatch(setUserData(null));
       navigate("/auth", { replace: true });
@@ -81,7 +83,6 @@ function NavBar() {
             {credits} Credits
           </button>
 
-          {/* Profile Dropdown Container */}
           <div className="relative hidden md:block">
             <button
               type="button"
@@ -102,7 +103,6 @@ function NavBar() {
             <AnimatePresence>
               {profileMenuOpen && (
                 <>
-                  {/* Invisible overlay to detect clicks outside */}
                   <div
                     className="fixed inset-0 z-30"
                     onClick={() => setProfileMenuOpen(false)}
@@ -134,9 +134,9 @@ function NavBar() {
                       />
                       <DropdownItem
                         icon={FiDownload}
-                        label="Downloaded PDFs"
+                        label="Saved Notes & PDFs"
                         onClick={() => {
-                          navigate("/downloads");
+                          navigate("/history");
                           setProfileMenuOpen(false);
                         }}
                       />
@@ -170,7 +170,6 @@ function NavBar() {
         </div>
       </div>
 
-      {/* Mobile Menu */}
       <AnimatePresence>
         {menuOpen && (
           <motion.div
@@ -189,15 +188,9 @@ function NavBar() {
               ))}
               <div className="my-2 h-px bg-slate-100" />
               <NavItem
-                label="History"
+                label="History & PDFs"
                 path="/history"
                 icon={FiClock}
-                onClick={() => setMenuOpen(false)}
-              />
-              <NavItem
-                label="Downloads (PDF)"
-                path="/downloads"
-                icon={FiDownload}
                 onClick={() => setMenuOpen(false)}
               />
               <button

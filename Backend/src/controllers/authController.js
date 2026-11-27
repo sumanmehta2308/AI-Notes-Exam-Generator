@@ -1,16 +1,6 @@
 import User from "../models/userModel.js";
 import { firebaseAuth } from "../config/firebaseAdmin.js";
-import { getToken } from "../utils/token.js";
-
-const getCookieOptions = () => {
-  const isProduction = process.env.NODE_ENV === "production";
-  return {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: isProduction ? "none" : "lax",
-    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-  };
-};
+import { getToken, getCookieOptions } from "../utils/token.js";
 
 export const googleAuth = async (req, res) => {
   try {
@@ -26,7 +16,14 @@ export const googleAuth = async (req, res) => {
       return res.status(400).json({ message: "Firebase email is missing." });
     }
 
-    // Ensure email and firebaseUid are indexed in your MongoDB schema for scalability
+    
+    if (decoded.email_verified === false) {
+      return res.status(403).json({
+        message:
+          "Please verify your email address with Google before continuing.",
+      });
+    }
+
     const user = await User.findOneAndUpdate(
       { $or: [{ firebaseUid: decoded.uid }, { email }] },
       {
@@ -40,7 +37,7 @@ export const googleAuth = async (req, res) => {
         $setOnInsert: { credits: 100 },
       },
       { new: true, upsert: true, setDefaultsOnInsert: true }
-    );
+    ).lean();
 
     const token = getToken(user._id);
     res.cookie("token", token, getCookieOptions());
@@ -53,7 +50,7 @@ export const googleAuth = async (req, res) => {
       credits: user.credits,
     });
   } catch (error) {
-    console.error("Auth Error:", error);
+    console.error("Auth Error:", error.message);
     return res
       .status(401)
       .json({ message: "Authentication failed. Invalid or expired token." });

@@ -6,7 +6,11 @@ const writeValue = (doc, value) => {
     return;
   }
   if (Array.isArray(value)) {
-    value.forEach((item) => doc.fontSize(11).text(`- ${item}`));
+    if (value.length === 0) {
+      doc.fontSize(11).text("N/A");
+      return;
+    }
+    value.forEach((item) => doc.fontSize(11).text(`- ${String(item)}`));
     return;
   }
   if (typeof value === "object") {
@@ -23,9 +27,11 @@ const writeSection = (doc, title, value) => {
   writeValue(doc, value);
 };
 
-export const buildNotesPdfBuffer = ({ notesData, topic }) => {
+export const buildNotesPdfBuffer = ({ notesData = {}, topic }) => {
   return new Promise((resolve, reject) => {
     try {
+      const safeData =
+        notesData && typeof notesData === "object" ? notesData : {};
       const doc = new PdfDocument({ margin: 40, size: "A4" });
       const chunks = [];
 
@@ -37,12 +43,12 @@ export const buildNotesPdfBuffer = ({ notesData, topic }) => {
       doc.moveDown();
       doc.fontSize(16).text(topic || "Generated Notes", { align: "center" });
 
-      writeSection(doc, "Importance", notesData.importance);
-      writeSection(doc, "Notes", notesData.notes);
-      writeSection(doc, "Short Questions", notesData.shortQuestions);
-      writeSection(doc, "Long Questions", notesData.longQuestions);
-      writeSection(doc, "Diagram Question", notesData.diagramQuestion);
-      writeSection(doc, "Mermaid Chart", notesData.mermaidChart);
+      writeSection(doc, "Importance", safeData.importance);
+      writeSection(doc, "Notes", safeData.notes);
+      writeSection(doc, "Short Questions", safeData.shortQuestions);
+      writeSection(doc, "Long Questions", safeData.longQuestions);
+      writeSection(doc, "Diagram Question", safeData.diagramQuestion);
+      writeSection(doc, "Mermaid Chart", safeData.mermaidChart);
 
       doc.end();
     } catch (error) {

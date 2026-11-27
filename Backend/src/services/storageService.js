@@ -1,22 +1,26 @@
 import { v2 as cloudinary } from "cloudinary";
 import streamifier from "streamifier";
-
-// Configure Cloudinary once at startup
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
-
 export const uploadBufferToFirebaseStorage = async ({ buffer, path }) => {
   return new Promise((resolve, reject) => {
+    const cleanPath = path.replace(/\.pdf$/i, "");
+    const parts = cleanPath.split("/");
+    const fileName = parts.pop(); // "ExamNotesAI"
+    const subFolder = parts.join("/"); // "users/123/notes/456"
+    const targetFolder = subFolder ? `ExamNotesAI/${subFolder}` : "ExamNotesAI";
+
     const uploadStream = cloudinary.uploader.upload_stream(
       {
         resource_type: "image",
-        public_id: path.replace(/\.pdf$/i, ""),
+        folder: targetFolder,
+        public_id: fileName,
         format: "pdf",
-        // BUG FIX: This flag forces the browser to instantly download the PDF
-        // instead of opening it in Chrome's PDF viewer, avoiding the 401 error.
+        overwrite: true,
+        // Browser mein PDF open hone ki jagah direct download trigger karega
         flags: "attachment",
       },
       (error, result) => {

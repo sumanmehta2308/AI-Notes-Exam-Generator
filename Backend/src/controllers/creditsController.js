@@ -8,8 +8,7 @@ const CREDIT_MAP = {
   200: 80,
   500: 300,
 };
-console.log(process.env.RAZORPAY_KEY_ID);
-console.log(process.env.RAZORPAY_KEY_SECRET);
+
 const getRazorpay = () => {
   if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
     throw new Error("Razorpay environment variables are missing.");
@@ -49,7 +48,7 @@ export const createCreditsOrder = async (req, res) => {
     const order = await getRazorpay().orders.create({
       amount: amount * 100,
       currency: "INR",
-      receipt: `cr_${Date.now()}`, // <= Fixed (less than 40 characters)
+      receipt: `cr_${Date.now()}`,
     });
 
     await Transaction.create({
@@ -68,20 +67,26 @@ export const createCreditsOrder = async (req, res) => {
       creditsToAdd: CREDIT_MAP[amount],
     });
   } catch (error) {
-    console.error("Create Order Error:");
-    console.error(error);
+    console.error("Create Order Error:", error.message);
 
     return res.status(500).json({
       success: false,
-      message: error.message,
-      error,
+      message: "Failed to create payment order. Please try again.",
     });
   }
 };
+
 export const verifyPayment = async (req, res) => {
   try {
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature } =
       req.body;
+
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return res.status(400).json({
+        success: false,
+        message: "Missing payment verification details.",
+      });
+    }
 
     const transaction = await Transaction.findOne({
       user: req.userId,
@@ -96,11 +101,11 @@ export const verifyPayment = async (req, res) => {
     }
 
     if (transaction.status === "success") {
-      const user = await User.findById(req.userId).select("credits");
+      const user = await User.findById(req.userId).select("credits").lean();
       return res.status(200).json({
         success: true,
         message: "Payment already verified.",
-        newBalance: user.credits,
+        newBalance: user?.credits ?? 0,
       });
     }
 
@@ -141,7 +146,7 @@ export const verifyPayment = async (req, res) => {
       req.userId,
       { $inc: { credits: transaction.creditsAdded } },
       { new: true, select: "credits" }
-    );
+    ).lean();
 
     return res.status(200).json({
       success: true,
@@ -149,15 +154,13 @@ export const verifyPayment = async (req, res) => {
       newBalance: updatedUser.credits,
     });
   } catch (error) {
-    return res
-      .status(500)
-      .json({
-        success: false,
-        message: `Verification error: ${error.message}`,
-      });
+    console.error("Payment Verification Error:", error.message);
+    return res.status(500).json({
+      success: false,
+      message: "Payment verification failed.",
+    });
   }
 };
-
 export const getTransactionHistory = async (req, res) => {
   try {
     const history = await Transaction.find({

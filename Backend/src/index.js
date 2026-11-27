@@ -1,8 +1,5 @@
 import "dotenv/config";
 import express from "express";
-import dotenv from "dotenv";
-dotenv.config();
-
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import compression from "compression";
@@ -19,29 +16,23 @@ import creditRouter from "./routes/creditsRoutes.js";
 import { globalLimiter } from "./middleware/rateLimit.js";
 import { errorHandler, notFound } from "./middleware/errorMiddleware.js";
 import { closeRedisConnection } from "./config/redis.js";
-// START THE WORKER PROCESS
 import "./workers/notesWorker.js";
 const app = express();
-// Required when Express is behind Render/Railway/Firebase/NGINX/ALB proxies.
 app.set("trust proxy", 1);
-
 app.use(
   helmet({
     crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
     crossOriginEmbedderPolicy: false,
   })
 );
-
 app.use(compression());
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 app.use(globalLimiter);
-
 const allowedOrigins = (process.env.CLIENT_ORIGIN || "")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
-
 app.use(
   cors({
     origin(origin, callback) {
@@ -57,7 +48,6 @@ app.use(
 app.get("/", (req, res) => {
   res.json({ message: "ExamNotes AI Backend Running" });
 });
-
 app.get("/healthz", (req, res) => {
   res.json({
     ok: true,
@@ -65,23 +55,20 @@ app.get("/healthz", (req, res) => {
     mongoState: mongoose.connection.readyState,
   });
 });
-
 app.use("/auth", authRouter);
 app.use("/user", userRouter);
 app.use("/notes", notesRouter);
 app.use("/history", historyRouter);
 app.use("/pdf", pdfRouter);
 app.use("/credit", creditRouter);
-
 app.use(notFound);
 app.use(errorHandler);
-
 const startServer = async () => {
   await connectDb();
 
   const port = process.env.PORT || 8000;
   const server = app.listen(port, () => {
-    console.log(`[ExamNotes] API running on port ${port}`);
+    console.log(`[ExamNotes] API & Worker running on port ${port}`);
   });
 
   const shutdown = async () => {

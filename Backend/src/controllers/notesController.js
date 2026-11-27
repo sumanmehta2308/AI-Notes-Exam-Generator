@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Notes from "../models/notesModel.js";
 
 export const getMyNotes = async (req, res) => {
@@ -28,19 +29,25 @@ export const getMyNotes = async (req, res) => {
   } catch (error) {
     return res
       .status(500)
-      .json({ message: `Get notes error: ${error.message}` });
+      .json({ success: false, message: `Get notes error: ${error.message}` });
   }
 };
 
 export const getSingleNotes = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res
+        .status(400)
+        .json({ success: false, error: "Invalid note ID format." });
+    }
+
     const notes = await Notes.findOne({
       _id: req.params.id,
       user: req.userId,
     }).lean();
 
     if (!notes) {
-      return res.status(404).json({ error: "Notes not found" });
+      return res.status(404).json({ success: false, error: "Notes not found" });
     }
 
     return res.json({
@@ -56,6 +63,9 @@ export const getSingleNotes = async (req, res) => {
   } catch (error) {
     return res
       .status(500)
-      .json({ error: `Server error fetching note: ${error.message}` });
+      .json({
+        success: false,
+        error: `Server error fetching note: ${error.message}`,
+      });
   }
 };

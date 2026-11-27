@@ -13,7 +13,6 @@ import {
   ResponsiveContainer,
 } from "recharts";
 
-// Professional color palette for the charts
 const COLORS = [
   "#6366f1",
   "#8b5cf6",
@@ -23,7 +22,6 @@ const COLORS = [
   "#0ea5e9",
 ];
 
-// Custom label function to show percentages on the Pie Chart
 const RADIAN = Math.PI / 180;
 const renderCustomizedLabel = ({
   cx,
@@ -37,7 +35,6 @@ const renderCustomizedLabel = ({
   const x = cx + radius * Math.cos(-midAngle * RADIAN);
   const y = cy + radius * Math.sin(-midAngle * RADIAN);
 
-  // Only show label if percentage is greater than 5% to avoid crowding
   if (percent < 0.05) return null;
 
   return (
@@ -55,16 +52,21 @@ const renderCustomizedLabel = ({
 };
 
 function ReChartSetup({ data }) {
-  // Fallback if data is missing or empty
-  if (!data || !data.dataPoints || data.dataPoints.length === 0) {
+  if (
+    !data ||
+    !Array.isArray(data.dataPoints) ||
+    data.dataPoints.length === 0
+  ) {
     return null;
   }
 
-  // Extract chart preferences (defaults to pie if none provided)
   const { chartType = "pie", dataPoints, title } = data;
+  const normalizedType = String(chartType || "pie")
+    .toLowerCase()
+    .trim();
 
   const renderChart = () => {
-    switch (chartType.toLowerCase()) {
+    switch (normalizedType) {
       case "bar":
         return (
           <ResponsiveContainer width="100%" height={300}>
@@ -108,7 +110,6 @@ function ReChartSetup({ data }) {
         );
 
       case "histogram":
-        // A histogram is essentially a bar chart with no gaps between the bars
         return (
           <ResponsiveContainer width="100%" height={300}>
             <BarChart

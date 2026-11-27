@@ -25,12 +25,32 @@ export const generateController = async (req, res) => {
         .json({ success: false, message: "Topic is required." });
     }
 
-    // Atomic credit reservation. This is safe under high concurrency.
+    const idempotencyKey =
+      req.headers["idempotency-key"] ||
+      crypto
+        .createHash("sha256")
+        .update(`${req.userId}:${request.topic}:${Date.now()}`)
+        .digest("hex");
+
+    const jobId = `${req.userId}_${idempotencyKey}`;
+
+    const existingJob = await notesQueue.getJob(jobId);
+    if (existingJob) {
+      const user = await User.findById(req.userId).select("credits").lean();
+      return res.status(202).json({
+        success: true,
+        queued: true,
+        jobId: existingJob.id,
+        remainingCredits: user?.credits ?? 0,
+        message: "Notes generation already in progress.",
+      });
+    }
+
     const user = await User.findOneAndUpdate(
       { _id: req.userId, credits: { $gte: GENERATION_COST } },
       { $inc: { credits: -GENERATION_COST } },
       { new: true, select: "credits" }
-    );
+    ).lean();
 
     if (!user) {
       return res.status(403).json({
@@ -39,32 +59,30 @@ export const generateController = async (req, res) => {
       });
     }
 
-    const idempotencyKey =
-      req.headers["idempotency-key"] ||
-      crypto
-        .createHash("sha256")
-        .update(`${req.userId}:${Date.now()}`)
-        .digest("hex");
+    try {
+      const job = await notesQueue.add(
+        "generate-notes",
+        {
+          userId: req.userId,
+          request,
+          cost: GENERATION_COST,
+        },
+        { jobId }
+      );
 
-    const job = await notesQueue.add(
-      "generate-notes",
-      {
-        userId: req.userId,
-        request,
-        cost: GENERATION_COST,
-      },
-      {
-        jobId: String(idempotencyKey),
-      }
-    );
-
-    return res.status(202).json({
-      success: true,
-      queued: true,
-      jobId: job.id,
-      remainingCredits: user.credits,
-      message: "Notes generation started. Poll /notes/job/:jobId.",
-    });
+      return res.status(202).json({
+        success: true,
+        queued: true,
+        jobId: job.id,
+        remainingCredits: user.credits,
+        message: "Notes generation started. Poll /notes/job/:jobId.",
+      });
+    } catch (queueError) {
+      await User.findByIdAndUpdate(req.userId, {
+        $inc: { credits: GENERATION_COST },
+      });
+      throw queueError;
+    }
   } catch (error) {
     return res.status(500).json({
       success: false,

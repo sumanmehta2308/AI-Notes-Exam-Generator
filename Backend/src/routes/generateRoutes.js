@@ -1,6 +1,6 @@
 import express from "express";
 import { authMiddleware } from "../middleware/authMiddleware.js";
-import generateController, {
+import { generateController,
   getGenerationStatus,
 } from "../controllers/generateController.js";
 import { getMyNotes, getSingleNotes } from "../controllers/notesController.js";

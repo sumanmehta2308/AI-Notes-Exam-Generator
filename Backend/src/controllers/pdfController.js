@@ -2,13 +2,16 @@ import mongoose from "mongoose";
 import Notes from "../models/notesModel.js";
 import { buildNotesPdfBuffer } from "../services/pdfService.js";
 import { uploadBufferToFirebaseStorage } from "../services/storageService.js";
+import { getRedisConnection } from "../config/redis.js";
 
 export const pdfDownload = async (req, res) => {
+  const redis = getRedisConnection();
+  let lockKey = null;
+
   try {
     const { noteId, result, topic = "ExamNotesAI" } = req.body;
 
     if (noteId) {
-      // BUG FIX: Prevent Mongoose CastError crashes
       if (!mongoose.Types.ObjectId.isValid(noteId)) {
         return res
           .status(400)
@@ -18,7 +21,9 @@ export const pdfDownload = async (req, res) => {
       const note = await Notes.findOne({
         _id: noteId,
         user: req.userId,
-      }).lean();
+      })
+        .select("topic content pdfUrl")
+        .lean();
 
       if (!note) {
         return res
@@ -34,7 +39,17 @@ export const pdfDownload = async (req, res) => {
         });
       }
 
-      // OPTIMIZATION TARGET: This should be moved to a BullMQ worker (e.g., pdfQueue)
+      // Distributed Lock: Prevent duplicate PDF generation on double-clicks
+      lockKey = `pdf_lock:${noteId}`;
+      const acquired = await redis.set(lockKey, "1", "EX", 30, "NX");
+
+      if (!acquired) {
+        return res.status(429).json({
+          success: false,
+          message: "PDF is already being generated. Please wait a few seconds.",
+        });
+      }
+
       const pdfBuffer = await buildNotesPdfBuffer({
         notesData: note.content,
         topic: note.topic,
@@ -46,7 +61,6 @@ export const pdfDownload = async (req, res) => {
         contentType: "application/pdf",
       });
 
-      // BUG FIX: Added user: req.userId to ensure strict update scope
       await Notes.findOneAndUpdate(
         { _id: noteId, user: req.userId },
         {
@@ -65,10 +79,12 @@ export const pdfDownload = async (req, res) => {
       });
     }
 
-    if (result) {
+    if (result && typeof result === "object") {
+      const safeTopic = String(topic).trim().slice(0, 100) || "ExamNotesAI";
+
       const pdfBuffer = await buildNotesPdfBuffer({
         notesData: result,
-        topic,
+        topic: safeTopic,
       });
 
       const upload = await uploadBufferToFirebaseStorage({
@@ -89,9 +105,14 @@ export const pdfDownload = async (req, res) => {
       message: "Provide valid noteId or result data.",
     });
   } catch (error) {
+    console.error("PDF Controller Error:", error.message);
     return res.status(500).json({
       success: false,
-      message: `PDF processing error: ${error.message}`,
+      message: "Failed to process PDF download.",
     });
+  } finally {
+    if (lockKey) {
+      await redis.del(lockKey).catch(() => {});
+    }
   }
 };

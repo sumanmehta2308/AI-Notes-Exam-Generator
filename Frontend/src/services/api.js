@@ -3,7 +3,7 @@ import { signOut as firebaseSignOut } from "firebase/auth";
 import { auth } from "../utils/firebase";
 import { setUserData } from "../redux/userSlice";
 
-let storeReference; // Holds dynamic store reference to avoid circular dependencies
+let storeReference;
 
 export const injectStore = (store) => {
   storeReference = store;
@@ -15,18 +15,31 @@ export const api = axios.create({
   timeout: 30000,
 });
 
-// Response Interceptor: Catches 401s on refresh and cleans out persistent storage bugs
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
-    if (error?.response?.status === 401) {
+    const originalRequest = error.config;
+    if (error?.response?.status === 401 && !originalRequest?._retry) {
+      originalRequest._retry = true;
       try {
-        await firebaseSignOut(auth);
+        const currentUser = auth.currentUser;
+        if (currentUser) {
+          const freshToken = await currentUser.getIdToken(true);
+          const res = await axios.post(
+            `${api.defaults.baseURL}/auth/google`,
+            { idToken: freshToken },
+            { withCredentials: true }
+          );
+          if (storeReference) {
+            storeReference.dispatch(setUserData(res.data));
+          }
+          return api(originalRequest);
+        }
       } catch {
-        // Quietly fail if Firebase session was already dead
-      }
-      if (storeReference) {
-        storeReference.dispatch(setUserData(null));
+        await firebaseSignOut(auth).catch(() => {});
+        if (storeReference) {
+          storeReference.dispatch(setUserData(null));
+        }
       }
     }
     return Promise.reject(error);
@@ -106,7 +119,6 @@ export const getCurrentUser = async (dispatch) => {
     dispatch(setUserData(result.data));
     return true;
   } catch {
-    dispatch(setUserData(null));
     return false;
   }
 };
@@ -124,6 +136,8 @@ export const getGenerationStatusApi = async (jobId) => {
   const result = await api.get(`/notes/job/${jobId}`);
   return result.data;
 };
+
+export const getJobStatusApi = getGenerationStatusApi;
 
 export const getHistoryApi = async () => {
   const result = await api.get("/history/my-notes");
@@ -161,33 +175,30 @@ export const getPdfDownloadUrl = async ({ noteId, result, topic }) => {
     result,
     topic,
   });
-
   return response.data.downloadUrl;
 };
 
-// Example fix for api.js
-export const downloadPdf = async (noteData, noteId = null) => {
+export const downloadPdf = async (
+  noteData,
+  noteId = null,
+  existingPdfUrl = ""
+) => {
   try {
-    // If a noteId is provided, the backend will fetch the cached PDF to save time.
-    // Otherwise, it generates a fresh one using the result data.
-    const payload = noteId
-      ? { noteId }
-      : { result: noteData, topic: noteData?.topic || "ExamNotesAI" };
-
-    // Use the authenticated 'api' instance
-    const response = await api.post("/pdf/generate-pdf", payload);
-    const downloadUrl = response.data.downloadUrl;
+    const downloadUrl =
+      existingPdfUrl ||
+      (await getPdfDownloadUrl(
+        noteId
+          ? { noteId }
+          : { result: noteData, topic: noteData?.topic || "ExamNotesAI" }
+      ));
 
     if (!downloadUrl) {
       throw new Error("No download URL returned from server.");
     }
 
-    // Programmatically trigger the browser download
     const link = document.createElement("a");
     link.href = downloadUrl;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.download = "ExamNotesAI.pdf";
+    link.download = `${noteData?.topic || "ExamNotesAI"}.pdf`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -198,13 +209,8 @@ export const downloadPdf = async (noteData, noteId = null) => {
       "PDF Generation failed:",
       error.response?.data || error.message
     );
-    alert("Could not generate PDF. Please try again.");
     return null;
   }
-};
-export const getJobStatusApi = async (jobId) => {
-  const result = await api.get(`/notes/job/${jobId}`);
-  return result.data;
 };
 
 export default api;
