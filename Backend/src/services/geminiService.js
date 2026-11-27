@@ -13,6 +13,8 @@ const getGeminiModel = () => {
       model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
       generationConfig: {
         responseMimeType: "application/json",
+        temperature: 0.4,
+        maxOutputTokens: 4096,
       },
     });
   }

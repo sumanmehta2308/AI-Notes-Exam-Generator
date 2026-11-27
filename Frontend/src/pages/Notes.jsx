@@ -22,29 +22,30 @@ function Notes() {
   const [searchParams] = useSearchParams();
   const noteId = searchParams.get("id");
 
-  // Existing States
   const [generatedNotes, setGeneratedNotes] = useState(null);
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
-
-  // ✅ ADDED: Missing States & Refs to fix ReferenceErrors
   const [progressMessage, setProgressMessage] = useState("");
   const [status, setStatus] = useState("idle");
   const pollTimerRef = useRef(null);
+  const skipNextFetchRef = useRef(false);
 
   const credits = userData?.credits;
 
-  // Fetches the previous chat history if an ID exists in the URL
   useEffect(() => {
     const fetchExistingNote = async () => {
+      if (skipNextFetchRef.current) {
+        skipNextFetchRef.current = false;
+        return;
+      }
       if (noteId) {
         setLoading(true);
         setError("");
         try {
           const data = await getSingleNoteApi(noteId);
           setGeneratedNotes(data.content);
-        } catch (err) {
+        } catch {
           setError("Failed to load this note. It may have been deleted.");
         } finally {
           setLoading(false);
@@ -56,27 +57,6 @@ function Notes() {
     fetchExistingNote();
   }, [noteId]);
 
-  // Loading bar animation
-  useEffect(() => {
-    let interval;
-    if (loading && !noteId) {
-      setProgress(10);
-      interval = setInterval(() => {
-        setProgress((prev) => {
-          if (prev >= 90) {
-            clearInterval(interval);
-            return 90;
-          }
-          return prev + 15;
-        });
-      }, 600);
-    } else {
-      setProgress(0);
-    }
-    return () => clearInterval(interval);
-  }, [loading, noteId]);
-
-  // ✅ ADDED: Cleanup the polling timer if the user leaves the page
   useEffect(() => {
     return () => {
       if (pollTimerRef.current) {
@@ -85,21 +65,22 @@ function Notes() {
     };
   }, []);
 
-  // Recursive polling function to check background job status
   const pollJobStatus = async (jobId) => {
     try {
       const res = await getJobStatusApi(jobId);
-
-      console.log("Job Status Response:", res);
 
       if (!res) {
         throw new Error("No response received from server.");
       }
 
-      const { state, result, failedReason } = res;
+      const { state, result, failedReason, progress: jobProgress } = res;
+
+      if (typeof jobProgress === "number" && jobProgress > 0) {
+        setProgress(jobProgress);
+      }
 
       switch (state) {
-        case "delayed": // ✅ ADDED THIS LINE
+        case "delayed":
         case "waiting":
         case "active":
           setProgressMessage(
@@ -112,7 +93,7 @@ function Notes() {
 
           pollTimerRef.current = setTimeout(() => {
             pollJobStatus(jobId);
-          }, 2500);
+          }, 1200);
           break;
 
         case "completed":
@@ -120,9 +101,11 @@ function Notes() {
             throw new Error("Result not found.");
           }
 
+          setProgress(100);
           setGeneratedNotes(result.content);
           setStatus("completed");
           setLoading(false);
+          skipNextFetchRef.current = true;
           navigate(`/notes?id=${result.noteId}`, { replace: true });
           break;
 
@@ -133,10 +116,8 @@ function Notes() {
           throw new Error(`Unknown job status: ${state}`);
       }
     } catch (error) {
-      console.error("Status check failed:", error);
       setStatus("failed");
-      setLoading(false); // Stop loading on error
-      // ✅ FIXED: Safely extract error message without needing an external helper function
+      setLoading(false);
       setError(
         error?.response?.data?.message || error.message || "An error occurred"
       );
@@ -147,28 +128,25 @@ function Notes() {
     setLoading(true);
     setError("");
     setGeneratedNotes(null);
-    setProgress(0);
+    setProgress(10);
     setStatus("loading");
 
     try {
       const responseData = await generateNotesApi(formData);
 
       if (responseData.success) {
-        // Update credits immediately upon queuing the job
         if (responseData.remainingCredits !== undefined) {
           dispatch(updateCredits(responseData.remainingCredits));
         }
 
-        // If the backend returned a jobId, begin polling
         if (responseData.jobId) {
           pollJobStatus(responseData.jobId);
-        }
-        // Fallback if the backend executed synchronously
-        else if (responseData.data) {
+        } else if (responseData.data) {
           setProgress(100);
           setGeneratedNotes(responseData.data);
           setStatus("completed");
           setLoading(false);
+          skipNextFetchRef.current = true;
           navigate(`/notes?id=${responseData.noteId}`, { replace: true });
         }
       }
