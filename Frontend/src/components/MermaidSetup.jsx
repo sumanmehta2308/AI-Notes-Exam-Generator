@@ -9,13 +9,13 @@ mermaid.initialize({
 const cleanMermaidChart = (diagram) => {
   if (!diagram) return "";
 
-  // BUG FIX: Strip AI markdown formatting blocks before parsing
+  
   let clean = diagram.replace(/```mermaid/gi, "").replace(/```/g, "");
 
-  // Clean up escape characters and normalize newlines
+  
   clean = clean.replace(/\\r?\\n/g, "\n").replace(/\\"/g, '"');
 
-  // Ensure the string starts with a valid Mermaid declaration
+  
   if (
     !clean.trim().startsWith("graph") &&
     !clean.trim().startsWith("pie") &&
@@ -33,7 +33,7 @@ function MermaidSetup({ diagram }) {
   useEffect(() => {
     if (!diagram || !containerRef.current) return;
 
-    // BUG FIX: Track mount status to prevent race conditions and memory leaks
+    
     let isMounted = true;
 
     const renderDiagram = async () => {
@@ -47,7 +47,7 @@ function MermaidSetup({ diagram }) {
 
         const { svg } = await mermaid.render(uniqueId, safeChart);
 
-        // Only inject into the DOM if the component hasn't been unmounted
+        
         if (isMounted && containerRef.current) {
           containerRef.current.innerHTML = svg;
         }
@@ -61,7 +61,7 @@ function MermaidSetup({ diagram }) {
 
     renderDiagram();
 
-    // Cleanup function runs when component unmounts or before next effect
+    
     return () => {
       isMounted = false;
     };

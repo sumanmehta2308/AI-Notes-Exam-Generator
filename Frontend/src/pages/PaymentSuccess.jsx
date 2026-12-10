@@ -9,7 +9,7 @@ function PaymentSuccess() {
   const dispatch = useDispatch();
 
   useEffect(() => {
-    // Re-fetch user details to update the Redux store with the newly added credits
+    
     getCurrentUser(dispatch);
   }, [dispatch]);
 

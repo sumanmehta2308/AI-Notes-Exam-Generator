@@ -48,7 +48,7 @@ app.use(
   })
 );
 
-// Health & Root routes BEFORE rate limiter so uptime monitors never get 429
+
 app.get("/", (req, res) => {
   res.json({ message: "ExamNotes AI Backend Running" });
 });
@@ -61,7 +61,7 @@ app.get("/healthz", (req, res) => {
   });
 });
 
-// Apply distributed Redis rate limiting to all API routes
+
 app.use(globalLimiter);
 
 app.use("/auth", authRouter);
@@ -77,7 +77,7 @@ app.use(errorHandler);
 const startServer = async () => {
   await connectDb();
 
-  // Run embedded worker on free-tier single instance unless explicitly disabled
+  
   const worker =
     process.env.RUN_EMBEDDED_WORKER !== "false" ? startNotesWorker() : null;
 

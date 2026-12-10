@@ -7,7 +7,7 @@ const connectDb = async () => {
 
   mongoose.set("strictQuery", true);
 
-  // Monitor connection events for better observability in Docker
+  
   mongoose.connection.on("connected", () =>
     console.log("MongoDB connected successfully")
   );
@@ -27,7 +27,7 @@ const connectDb = async () => {
     });
   } catch (error) {
     console.error("Initial MongoDB connection failed:", error);
-    process.exit(1); // Fail fast so the container can restart
+    process.exit(1); 
   }
 };
 

@@ -26,7 +26,7 @@ const userSlice = createSlice({
           localStorage.removeItem(STORAGE_KEY);
         }
       } catch {
-        // Ignore storage quota errors
+        
       }
     },
     updateCredits: (state, action) => {
@@ -35,7 +35,7 @@ const userSlice = createSlice({
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state.userData));
         } catch {
-          // Ignore storage quota errors
+          
         }
       }
     },

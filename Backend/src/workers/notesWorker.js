@@ -59,7 +59,7 @@ export const startNotesWorker = () => {
         servedFromCache: false,
       });
 
-      // Warm Redis L1 Cache for future users asking the same topic
+      
       if (contentHash) {
         redis
           .set(

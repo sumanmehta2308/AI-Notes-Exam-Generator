@@ -11,7 +11,7 @@ import { getStorage } from "firebase-admin/storage";
 const normalizePrivateKey = (key = "") => key.replace(/\\n/g, "\n");
 
 const getCredential = () => {
-  // Base64 encoded service account
+  
   if (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64) {
     const json = Buffer.from(
       process.env.FIREBASE_SERVICE_ACCOUNT_BASE64,
@@ -20,7 +20,7 @@ const getCredential = () => {
 
     return cert(JSON.parse(json));
   }
-  // Individual environment variables
+  
   if (
     process.env.FIREBASE_PROJECT_ID &&
     process.env.FIREBASE_CLIENT_EMAIL &&
@@ -33,7 +33,7 @@ const getCredential = () => {
     });
   }
 
-  // Google Cloud Application Default Credentials
+  
   return applicationDefault();
 };
 if (!getApps().length) {

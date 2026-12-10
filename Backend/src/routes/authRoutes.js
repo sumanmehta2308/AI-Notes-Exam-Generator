@@ -6,6 +6,6 @@ const authRouter = express.Router();
 
 authRouter.post("/google", authLimiter, googleAuth);
 authRouter.post("/logout", logOut);
-authRouter.get("/logout", logOut); // Keep old frontend compatibility.
+authRouter.get("/logout", logOut); 
 
 export default authRouter;

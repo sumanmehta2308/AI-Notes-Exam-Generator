@@ -8,7 +8,7 @@ const store = configureStore({
   },
 });
 
-// Inject store instance context to allow dynamic interceptor dispatch access
+
 injectStore(store);
 
 export default store;

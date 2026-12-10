@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 function Form({ onSubmit, loading }) {
   const [topic, setTopic] = useState("");
-  const [description, setDescription] = useState(""); // New Field
+  const [description, setDescription] = useState(""); 
   const [classLevel, setClassLevel] = useState("");
   const [examType, setExamType] = useState("");
   const [revisionNotes, setRevisionNotes] = useState(false);
@@ -25,7 +25,7 @@ function Form({ onSubmit, loading }) {
 
     onSubmit({
       topic,
-      description, // Added to payload
+      description, 
       classLevel,
       examType,
       revisionNotes,

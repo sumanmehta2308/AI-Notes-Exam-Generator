@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 import Notes from "../models/notesModel.js";
 import { getRedisConnection } from "../config/redis.js";
 
-const SINGLE_NOTE_TTL = 60 * 30; // 30 minutes
+const SINGLE_NOTE_TTL = 60 * 30; 
 
 export const getMyNotes = async (req, res) => {
   try {
@@ -47,7 +47,7 @@ export const getSingleNotes = async (req, res) => {
     const redis = getRedisConnection();
     const cacheKey = `note:single:${req.userId}:${req.params.id}`;
 
-    // Cache-Aside Read
+    
     try {
       const cached = await redis.get(cacheKey);
       if (cached) {
@@ -58,7 +58,7 @@ export const getSingleNotes = async (req, res) => {
         });
       }
     } catch {
-      // Fallback to MongoDB silently
+      
     }
 
     const notes = await Notes.findOne({

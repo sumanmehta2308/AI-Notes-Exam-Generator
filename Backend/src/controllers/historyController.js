@@ -33,7 +33,7 @@ export const getUserHistory = async (req, res) => {
 
 export const deleteHistory = async (req, res) => {
   try {
-    // BUG FIX: Prevent server crashes from malformed IDs
+    
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res
         .status(400)

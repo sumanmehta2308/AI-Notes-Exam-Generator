@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 const notesSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    contentHash: { type: String, required: true, index: true }, // SHA-256 for Deduplication
+    contentHash: { type: String, required: true, index: true }, 
     topic: { type: String, required: true, trim: true, index: true },
     description: { type: String, default: "" },
     classLevel: { type: String, default: "" },

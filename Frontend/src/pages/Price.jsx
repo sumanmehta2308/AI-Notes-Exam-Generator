@@ -12,7 +12,7 @@ function Price() {
   const [message, setMessage] = useState("");
   const [transactions, setTransactions] = useState([]);
 
-  // Restored plans with descriptions and features
+  
   const plans = [
     {
       id: "basic",
@@ -131,7 +131,7 @@ function Price() {
 
   return (
     <div className="min-h-screen bg-black text-white px-6 py-6 flex flex-col">
-      {/* Header */}
+      
       <header className="max-w-5xl w-full mx-auto flex justify-between items-center mb-6">
         <button
           onClick={() => navigate(-1)}
@@ -147,7 +147,7 @@ function Price() {
         </div>
       </header>
 
-      {/* Main Content */}
+      
       <main className="max-w-5xl w-full mx-auto flex-1 flex flex-col">
         <h2 className="text-3xl font-bold mb-6 text-center">Top Up Credits</h2>
 
@@ -157,7 +157,7 @@ function Price() {
           </div>
         )}
 
-        {/* Pricing Blocks - Compact with Text */}
+        
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
           {plans.map((plan) => (
             <div
@@ -227,7 +227,7 @@ function Price() {
           ))}
         </div>
 
-        {/* Compact History Table */}
+        
         <div className="flex-1 flex flex-col">
           <h3 className="text-lg font-bold mb-3 border-b border-white/10 pb-2">
             Billing History

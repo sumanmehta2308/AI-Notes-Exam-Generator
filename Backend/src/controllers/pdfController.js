@@ -39,7 +39,7 @@ export const pdfDownload = async (req, res) => {
         });
       }
 
-      // Distributed Lock: Prevent duplicate PDF generation on double-clicks
+      
       lockKey = `pdf_lock:${noteId}`;
       const acquired = await redis.set(lockKey, "1", "EX", 30, "NX");
 

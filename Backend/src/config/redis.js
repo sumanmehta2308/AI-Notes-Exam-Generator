@@ -13,7 +13,7 @@ export const getRedisConnection = () => {
       enableReadyCheck: false,
       tls: process.env.REDIS_TLS === "true" ? {} : undefined,
       retryStrategy(times) {
-        // Exponential backoff for scalable reconnects
+        
         const delay = Math.min(times * 50, 2000);
         return delay;
       },

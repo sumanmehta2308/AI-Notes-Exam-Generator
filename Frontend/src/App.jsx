@@ -17,7 +17,7 @@ function App() {
   const dispatch = useDispatch();
   const { userData } = useSelector((state) => state.user);
 
-  // Silent background session verification (Non-blocking)
+  
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {

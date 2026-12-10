@@ -5,7 +5,7 @@ import { notesQueue } from "../queues/notesQueue.js";
 import { getRedisConnection } from "../config/redis.js";
 
 const GENERATION_COST = 10;
-const CACHE_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 Days
+const CACHE_TTL_SECONDS = 60 * 60 * 24 * 7; 
 
 const cleanText = (value = "", maxLength = 500) =>
   String(value).trim().slice(0, maxLength);
@@ -46,7 +46,7 @@ export const generateController = async (req, res) => {
     const cacheKey = `notes:hash:${contentHash}`;
     const redis = getRedisConnection();
 
-    // 1. Check L1 Cache (Redis) -> O(1) instant response, 0 Gemini API calls
+    
     let cachedContent = null;
     try {
       const cachedRaw = await redis.get(cacheKey);
@@ -55,7 +55,7 @@ export const generateController = async (req, res) => {
       console.warn("[Cache] Redis read skipped:", err.message);
     }
 
-    // 2. Check L2 Cache (MongoDB) if L1 missed
+    
     if (!cachedContent) {
       const existingGlobalNote = await Notes.findOne({ contentHash })
         .select("content")
@@ -68,7 +68,7 @@ export const generateController = async (req, res) => {
       }
     }
 
-    // 3. Atomic Credit Deduction (Even on cache hit, or charge reduced/standard cost)
+    
     const user = await User.findOneAndUpdate(
       { _id: req.userId, credits: { $gte: GENERATION_COST } },
       { $inc: { credits: -GENERATION_COST } },
@@ -82,7 +82,7 @@ export const generateController = async (req, res) => {
       });
     }
 
-    // 4. Instant Serve on Cache Hit (Zero LLM Latency!)
+    
     if (cachedContent) {
       const savedNote = await Notes.create({
         user: req.userId,
@@ -109,14 +109,14 @@ export const generateController = async (req, res) => {
       });
     }
 
-    // 5. Cache Miss -> Enqueue Async BullMQ Job with Idempotency
+    
     const idempotencyKey =
       req.headers["idempotency-key"] || `${contentHash}_${Date.now()}`;
     const jobId = `${req.userId}_${idempotencyKey}`;
 
     const existingJob = await notesQueue.getJob(jobId);
     if (existingJob) {
-      // Refund the duplicate deduction
+      
       await User.findByIdAndUpdate(req.userId, {
         $inc: { credits: GENERATION_COST },
       });
