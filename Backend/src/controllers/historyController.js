@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import Notes from "../models/notesModel.js";
-
+import { getRedisConnection } from "../config/redis.js";
 export const getUserHistory = async (req, res) => {
   try {
     const page = Math.max(Number(req.query.page) || 1, 1);
@@ -51,7 +51,10 @@ export const deleteHistory = async (req, res) => {
         message: "History not found",
       });
     }
-
+    const redis = getRedisConnection();
+    await redis
+      .del(`note:single:${req.userId}:${req.params.id}`)
+      .catch(() => {});
     return res.status(200).json({ success: true, message: "History deleted" });
   } catch (error) {
     return res.status(500).json({

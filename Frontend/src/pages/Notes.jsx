@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useSelector, useDispatch } from "react-redux";
+import { useDispatch } from "react-redux";
 import { updateCredits } from "../redux/userSlice.js";
 import {
   generateNotesApi,
@@ -9,6 +9,8 @@ import {
   getSingleNoteApi,
   getJobStatusApi,
 } from "../services/api.js";
+import NavBar from "../components/NavBar.jsx";
+import Footer from "../components/Footer.jsx";
 import Form from "../components/Form.jsx";
 import MermaidSetup from "../components/MermaidSetup.jsx";
 import ReChartSetup from "../components/ReChartSetup.jsx";
@@ -18,7 +20,6 @@ import remarkGfm from "remark-gfm";
 function Notes() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
-  const { userData } = useSelector((state) => state.user);
   const [searchParams] = useSearchParams();
   const noteId = searchParams.get("id");
 
@@ -27,11 +28,11 @@ function Notes() {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [progressMessage, setProgressMessage] = useState("");
-  const [status, setStatus] = useState("idle");
+  const [isCacheHit, setIsCacheHit] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+
   const pollTimerRef = useRef(null);
   const skipNextFetchRef = useRef(false);
-
-  const credits = userData?.credits;
 
   useEffect(() => {
     const fetchExistingNote = async () => {
@@ -42,6 +43,7 @@ function Notes() {
       if (noteId) {
         setLoading(true);
         setError("");
+        setIsCacheHit(false);
         try {
           const data = await getSingleNoteApi(noteId);
           setGeneratedNotes(data.content);
@@ -52,6 +54,7 @@ function Notes() {
         }
       } else {
         setGeneratedNotes(null);
+        setIsCacheHit(false);
       }
     };
     fetchExistingNote();
@@ -85,10 +88,10 @@ function Notes() {
         case "active":
           setProgressMessage(
             state === "waiting"
-              ? "Queued for AI generation..."
+              ? "Queued in BullMQ worker..."
               : state === "delayed"
-              ? "API limit reached, retrying automatically..."
-              : "Generating notes with AI..."
+              ? "Rate limit reached, retrying automatically..."
+              : "Generating structured notes with Gemini AI..."
           );
 
           pollTimerRef.current = setTimeout(() => {
@@ -103,7 +106,6 @@ function Notes() {
 
           setProgress(100);
           setGeneratedNotes(result.content);
-          setStatus("completed");
           setLoading(false);
           skipNextFetchRef.current = true;
           navigate(`/notes?id=${result.noteId}`, { replace: true });
@@ -115,11 +117,10 @@ function Notes() {
         default:
           throw new Error(`Unknown job status: ${state}`);
       }
-    } catch (error) {
-      setStatus("failed");
+    } catch (err) {
       setLoading(false);
       setError(
-        error?.response?.data?.message || error.message || "An error occurred"
+        err?.response?.data?.message || err.message || "An error occurred"
       );
     }
   };
@@ -128,8 +129,8 @@ function Notes() {
     setLoading(true);
     setError("");
     setGeneratedNotes(null);
+    setIsCacheHit(false);
     setProgress(10);
-    setStatus("loading");
 
     try {
       const responseData = await generateNotesApi(formData);
@@ -143,8 +144,8 @@ function Notes() {
           pollJobStatus(responseData.jobId);
         } else if (responseData.data) {
           setProgress(100);
+          setIsCacheHit(Boolean(responseData.cached));
           setGeneratedNotes(responseData.data);
-          setStatus("completed");
           setLoading(false);
           skipNextFetchRef.current = true;
           navigate(`/notes?id=${responseData.noteId}`, { replace: true });
@@ -156,54 +157,48 @@ function Notes() {
           "Failed to start generation. Please check credits or try again."
       );
       setLoading(false);
-      setStatus("failed");
+    }
+  };
+
+  const handlePdfDownload = async () => {
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      await downloadPdf(generatedNotes, noteId);
+    } finally {
+      setDownloadingPdf(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#0f1117] text-white px-6 py-8 font-sans selection:bg-indigo-500/30">
-      <motion.header
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="max-w-7xl mx-auto flex justify-between items-center bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl px-8 py-5 sticky top-0 z-50"
-      >
-        <div onClick={() => navigate("/")} className="cursor-pointer">
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
-            ExamNotes AI
-          </h1>
-          <p className="text-gray-400 text-sm mt-1 font-medium">
-            Professional AI Study Suite
-          </p>
-        </div>
+    <div className="flex min-h-screen flex-col bg-[#09090b] text-white font-sans selection:bg-indigo-500/30">
+      <NavBar />
 
-        <div className="flex gap-4">
-          <div className="hidden md:flex bg-white/5 border border-white/10 rounded-full px-4 py-2 items-center gap-2">
-            <span className="text-xs text-gray-400 uppercase tracking-widest">
-              Balance:
-            </span>
-            <span className="font-bold text-blue-400">💎 {credits ?? 0}</span>
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
+        {generatedNotes && (
+          <div className="mb-6 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => {
+                setGeneratedNotes(null);
+                setIsCacheHit(false);
+                navigate("/notes");
+              }}
+              className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg hover:bg-indigo-500 transition active:scale-95"
+            >
+              + New Note
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate("/history")}
+              className="rounded-xl border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-zinc-200 hover:bg-white/10 transition"
+            >
+              My Library
+            </button>
           </div>
+        )}
 
-          <button
-            onClick={() => {
-              setGeneratedNotes(null);
-              navigate("/notes");
-            }}
-            className="px-6 py-2 rounded-full bg-blue-600 text-white font-bold hover:bg-blue-500 transition-all shadow-lg active:scale-95"
-          >
-            + New Chat
-          </button>
-
-          <button
-            onClick={() => navigate("/history")}
-            className="px-6 py-2 rounded-full bg-white text-black font-bold hover:bg-indigo-50 transition-all shadow-lg active:scale-95"
-          >
-            My Library
-          </button>
-        </div>
-      </motion.header>
-
-      <main className="max-w-5xl mx-auto mt-10">
         {!noteId && !generatedNotes && (
           <Form onSubmit={handleGenerate} loading={loading} />
         )}
@@ -214,21 +209,19 @@ function Notes() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0 }}
-              className="mt-8 bg-white/5 border border-white/10 rounded-2xl p-6"
+              className="mt-8 rounded-2xl border border-white/10 bg-[#111116] p-6"
             >
-              <div className="flex justify-between items-end mb-3">
-                <div>
-                  <h4 className="text-blue-400 font-bold">
-                    {progressMessage || "AI Processing..."}
-                  </h4>
-                </div>
+              <div className="mb-3 flex items-end justify-between">
+                <h4 className="font-bold text-indigo-400">
+                  {progressMessage || "AI Processing..."}
+                </h4>
                 <span className="text-2xl font-black text-white">
                   {progress}%
                 </span>
               </div>
-              <div className="w-full bg-black/40 rounded-full h-3 border border-white/5 overflow-hidden">
+              <div className="h-3 w-full overflow-hidden rounded-full border border-white/5 bg-black/50">
                 <motion.div
-                  className="bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500 h-full"
+                  className="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-blue-500"
                   initial={{ width: 0 }}
                   animate={{ width: `${progress}%` }}
                 />
@@ -238,7 +231,7 @@ function Notes() {
         </AnimatePresence>
 
         {error && (
-          <div className="mt-8 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl p-4 text-center font-bold">
+          <div className="mt-8 rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-center font-bold text-red-400">
             ⚠️ {error}
           </div>
         )}
@@ -246,23 +239,30 @@ function Notes() {
         <AnimatePresence>
           {generatedNotes && (
             <motion.div
-              initial={{ opacity: 0, y: 30 }}
+              initial={{ opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
-              className="mt-10 bg-white rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.3)] overflow-hidden text-gray-800"
+              className="mt-6 overflow-hidden rounded-3xl bg-white text-gray-800 shadow-[0_20px_50px_rgba(0,0,0,0.4)]"
             >
-              <div className="bg-slate-900 text-white p-8">
-                <div className="grid md:grid-cols-2 gap-8 items-center">
+              <div className="bg-slate-900 p-8 text-white">
+                <div className="grid items-center gap-8 md:grid-cols-2">
                   <div>
-                    <span className="text-blue-400 text-xs font-bold uppercase tracking-widest">
-                      Analysis Result
-                    </span>
-                    <h2 className="text-4xl font-black mb-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold uppercase tracking-widest text-indigo-400">
+                        Analysis Result
+                      </span>
+                      {isCacheHit && (
+                        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-3 py-0.5 text-xs font-bold text-emerald-300">
+                          ⚡ Instant Cache Hit (&lt;50ms)
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="mt-1 mb-4 text-4xl font-black">
                       Exam Intelligence
                     </h2>
-                    <div className="inline-flex items-center gap-3 bg-white/10 rounded-xl p-4 border border-white/10">
+                    <div className="inline-flex items-center gap-3 rounded-xl border border-white/10 bg-white/10 p-4">
                       <span className="text-3xl">🔥</span>
                       <div>
-                        <p className="text-xs text-gray-400 uppercase">
+                        <p className="text-xs uppercase text-gray-400">
                           Importance Score
                         </p>
                         <p className="text-xl font-bold tracking-tighter text-yellow-400">
@@ -274,7 +274,7 @@ function Notes() {
 
                   {generatedNotes.chartData &&
                     generatedNotes.chartData.dataPoints?.length > 0 && (
-                      <div className="bg-white/5 rounded-2xl p-4">
+                      <div className="rounded-2xl bg-white/5 p-4">
                         <ReChartSetup data={generatedNotes.chartData} />
                       </div>
                     )}
@@ -282,23 +282,23 @@ function Notes() {
               </div>
 
               <div className="p-8 lg:p-12">
-                <div className="grid md:grid-cols-2 gap-6 mb-12">
+                <div className="mb-12 grid gap-6 md:grid-cols-2">
                   {generatedNotes.shortQuestions?.length > 0 && (
-                    <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-6">
-                      <h4 className="text-indigo-800 font-black mb-4 flex items-center gap-2">
-                        <div className="w-2 h-6 bg-indigo-600 rounded-full"></div>
+                    <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-6">
+                      <h4 className="mb-4 flex items-center gap-2 font-black text-indigo-800">
+                        <div className="h-6 w-2 rounded-full bg-indigo-600" />
                         Short Questions
                       </h4>
                       <ul className="space-y-3">
                         {generatedNotes.shortQuestions.map((q, i) => (
                           <li
                             key={i}
-                            className="text-sm font-medium text-slate-700 flex gap-2"
+                            className="flex gap-2 text-sm font-medium text-slate-700"
                           >
-                            <span className="text-indigo-400 font-bold">
+                            <span className="font-bold text-indigo-400">
                               {i + 1}.
-                            </span>{" "}
-                            {q}
+                            </span>
+                            <span>{q}</span>
                           </li>
                         ))}
                       </ul>
@@ -306,21 +306,21 @@ function Notes() {
                   )}
 
                   {generatedNotes.longQuestions?.length > 0 && (
-                    <div className="bg-purple-50 border border-purple-100 rounded-2xl p-6">
-                      <h4 className="text-purple-800 font-black mb-4 flex items-center gap-2">
-                        <div className="w-2 h-6 bg-purple-600 rounded-full"></div>
+                    <div className="rounded-2xl border border-purple-100 bg-purple-50 p-6">
+                      <h4 className="mb-4 flex items-center gap-2 font-black text-purple-800">
+                        <div className="h-6 w-2 rounded-full bg-purple-600" />
                         Long Questions
                       </h4>
                       <ul className="space-y-3">
                         {generatedNotes.longQuestions.map((q, i) => (
                           <li
                             key={i}
-                            className="text-sm font-medium text-slate-700 flex gap-2"
+                            className="flex gap-2 text-sm font-medium text-slate-700"
                           >
-                            <span className="text-purple-400 font-bold">
+                            <span className="font-bold text-purple-400">
                               {i + 1}.
-                            </span>{" "}
-                            {q}
+                            </span>
+                            <span>{q}</span>
                           </li>
                         ))}
                       </ul>
@@ -328,33 +328,33 @@ function Notes() {
                   )}
                 </div>
 
-                <div className="flex items-center justify-between mb-8 pb-4 border-b border-gray-100">
+                <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 pb-4">
                   <h3 className="text-3xl font-black text-slate-800">
                     Detailed Notes
                   </h3>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => downloadPdf(generatedNotes, noteId)}
-                      className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold shadow-md hover:shadow-lg transition-all duration-300 flex items-center gap-2"
-                    >
-                      📄 Download PDF
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    disabled={downloadingPdf}
+                    onClick={handlePdfDownload}
+                    className="flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-bold text-white shadow-md transition-all hover:bg-indigo-700 hover:shadow-lg disabled:opacity-50"
+                  >
+                    📄 {downloadingPdf ? "Preparing PDF..." : "Download PDF"}
+                  </button>
                 </div>
 
-                <article className="prose prose-indigo prose-lg max-w-none prose-headings:font-black prose-p:text-slate-600 prose-li:text-slate-600">
+                <article className="prose prose-lg prose-indigo max-w-none prose-headings:font-black prose-p:text-slate-600 prose-li:text-slate-600">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>
                     {generatedNotes.notes}
                   </ReactMarkdown>
                 </article>
 
                 {generatedNotes.mermaidChart && (
-                  <div className="mt-16 pt-16 border-t border-gray-100">
-                    <div className="text-center mb-8">
-                      <span className="bg-indigo-100 text-indigo-700 px-4 py-1 rounded-full text-xs font-black uppercase tracking-widest">
+                  <div className="mt-16 border-t border-gray-100 pt-16">
+                    <div className="mb-8 text-center">
+                      <span className="rounded-full bg-indigo-100 px-4 py-1 text-xs font-black uppercase tracking-widest text-indigo-700">
                         Visual Concept Map
                       </span>
-                      <h3 className="text-2xl font-black text-slate-800 mt-2">
+                      <h3 className="mt-2 text-2xl font-black text-slate-800">
                         Diagrammatic Representation
                       </h3>
                     </div>
@@ -367,10 +367,9 @@ function Notes() {
         </AnimatePresence>
       </main>
 
-      <footer className="max-w-5xl mx-auto mt-20 text-center text-gray-500 text-xs pb-10">
-        Built with ExamNotes AI Engine • Professional Study Documentation
-      </footer>
+      <Footer />
     </div>
   );
 }
+
 export default Notes;

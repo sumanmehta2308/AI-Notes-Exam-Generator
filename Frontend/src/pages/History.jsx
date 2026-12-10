@@ -1,14 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useSelector } from "react-redux";
 import { motion, AnimatePresence } from "framer-motion";
 import { getHistoryApi, deleteHistoryApi } from "../services/api.js";
+import NavBar from "../components/NavBar.jsx";
+import Footer from "../components/Footer.jsx";
 
 function History() {
   const navigate = useNavigate();
-  const { userData } = useSelector((state) => state.user);
-  const credits = userData?.credits || 0;
-
   const [historyNotes, setHistoryNotes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -19,14 +17,11 @@ function History() {
     try {
       await deleteHistoryApi(id);
       setHistoryNotes((prev) => prev.filter((note) => note._id !== id));
-
-      setSuccessMessage("History deleted successfully!");
-      setTimeout(() => {
-        setSuccessMessage("");
-      }, 3000);
+      setSuccessMessage("Note deleted from library.");
+      setTimeout(() => setSuccessMessage(""), 3000);
     } catch (err) {
       console.error("Delete Error:", err);
-      alert("Failed to delete note. Check console for details.");
+      setError("Failed to delete note.");
     }
   };
 
@@ -34,10 +29,8 @@ function History() {
     const fetchHistory = async () => {
       try {
         const response = await getHistoryApi();
-        if (response.success) {
-          setHistoryNotes(response.data);
-        }
-      } catch (err) {
+        if (response.success) setHistoryNotes(response.data);
+      } catch {
         setError("Failed to load history.");
       } finally {
         setLoading(false);
@@ -47,23 +40,26 @@ function History() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-black via-gray-900 to-black text-white px-6 py-8">
-      <header className="max-w-7xl mx-auto flex justify-between items-center mb-10">
-        <h1
-          onClick={() => navigate("/")}
-          className="text-3xl font-semibold cursor-pointer hover:text-gray-300"
-        >
-          ⬅ Back to Generator
-        </h1>
-        <div className="px-4 py-2 rounded-full border border-white/20 bg-white/5 text-sm">
-          💎 {credits} Credits
-        </div>
-      </header>
+    <div className="flex min-h-screen flex-col bg-[#09090b] text-white">
+      <NavBar />
 
-      <main className="max-w-5xl mx-auto">
-        <h2 className="text-2xl font-semibold mb-6 border-b border-white/20 pb-2">
-          Your Saved Notes
-        </h2>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between border-b border-white/10 pb-5 mb-8">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold">
+              Your Saved Library
+            </h1>
+            <p className="text-sm text-zinc-400 mt-1">
+              Click any note to view full markdown, diagrams, or export PDF.
+            </p>
+          </div>
+          <button
+            onClick={() => navigate("/notes")}
+            className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 transition"
+          >
+            + New Note
+          </button>
+        </div>
 
         <AnimatePresence>
           {successMessage && (
@@ -71,7 +67,7 @@ function History() {
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
-              className="mb-6 p-4 bg-green-500/20 border border-green-500/30 text-green-400 rounded-xl text-center font-bold"
+              className="mb-6 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-center text-sm font-semibold text-emerald-300"
             >
               ✓ {successMessage}
             </motion.div>
@@ -79,48 +75,62 @@ function History() {
         </AnimatePresence>
 
         {loading ? (
-          <p className="text-gray-400">Loading your academic history...</p>
+          <p className="text-zinc-400">Loading your library...</p>
         ) : error ? (
           <p className="text-red-400">{error}</p>
         ) : historyNotes.length === 0 ? (
-          <p className="text-gray-500 italic">
-            You haven't generated any notes yet.
-          </p>
+          <div className="rounded-2xl border border-white/10 bg-[#111116] p-12 text-center">
+            <p className="text-zinc-400">
+              You haven't generated any notes yet.
+            </p>
+            <button
+              onClick={() => navigate("/notes")}
+              className="mt-4 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-black hover:bg-zinc-200"
+            >
+              Generate Your First Note
+            </button>
+          </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pb-20">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {historyNotes.map((note, index) => (
               <motion.div
-                initial={{ opacity: 0, y: 20 }}
+                initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.1 }}
+                transition={{ delay: index * 0.04 }}
                 key={note._id}
                 onClick={() => navigate(`/notes?id=${note._id}`)}
-                className="bg-white/10 border border-white/20 rounded-xl p-5 hover:bg-white/15 transition cursor-pointer relative pb-16"
+                className="group rounded-2xl border border-white/10 bg-[#111116] p-5 hover:border-indigo-500/40 transition cursor-pointer flex flex-col justify-between"
               >
-                <div className="flex justify-between items-start mb-3">
-                  <h3 className="text-xl font-medium text-green-400 line-clamp-1 pr-16">
-                    {note.topic}
-                  </h3>
-                  <span className="text-xs text-gray-500 bg-black/40 px-2 py-1 rounded-md whitespace-nowrap">
-                    {new Date(note.createdAt).toLocaleDateString()}
-                  </span>
+                <div>
+                  <div className="flex justify-between items-start gap-3 mb-3">
+                    <h3 className="text-lg font-bold text-white group-hover:text-indigo-300 transition line-clamp-1">
+                      {note.topic}
+                    </h3>
+                    <span className="text-[11px] text-zinc-400 bg-white/5 border border-white/10 px-2.5 py-1 rounded-md whitespace-nowrap">
+                      {new Date(note.createdAt).toLocaleDateString()}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 text-xs text-zinc-400 mb-5">
+                    {note.classLevel && (
+                      <span className="rounded-md bg-white/5 px-2.5 py-1">
+                        {note.classLevel}
+                      </span>
+                    )}
+                    {note.examType && (
+                      <span className="rounded-md bg-white/5 px-2.5 py-1">
+                        {note.examType}
+                      </span>
+                    )}
+                    {note.servedFromCache && (
+                      <span className="rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 px-2.5 py-1">
+                        ⚡ Cached
+                      </span>
+                    )}
+                  </div>
                 </div>
 
-                <div className="text-sm text-gray-300 space-y-1 mb-4">
-                  <p>
-                    <strong>Class:</strong> {note.classLevel || "N/A"}
-                  </p>
-                  <p>
-                    <strong>Exam:</strong> {note.examType || "N/A"}
-                  </p>
-                </div>
-
-                <div className="text-gray-400 text-sm italic">
-                  Notes generated successfully.
-                </div>
-
-                {/* Updated Action Buttons Section */}
-                <div className="absolute bottom-4 right-4 flex gap-3 z-10">
+                <div className="flex justify-end gap-2 pt-3 border-t border-white/5">
                   {note.pdfUrl && (
                     <a
                       href={note.pdfUrl}
@@ -128,15 +138,14 @@ function History() {
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
-                      className="px-4 py-2 rounded-lg bg-teal-500/20 border border-teal-400/30 text-teal-400 hover:bg-teal-500 hover:text-white transition font-medium text-sm flex items-center gap-2"
+                      className="px-3.5 py-1.5 rounded-lg bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 hover:bg-indigo-500 hover:text-white transition font-semibold text-xs"
                     >
-                      📄 Download PDF
+                      📄 PDF
                     </a>
                   )}
-
                   <button
                     onClick={(e) => handleDelete(e, note._id)}
-                    className="px-4 py-2 rounded-lg bg-red-500/20 border border-red-400/30 text-red-400 hover:bg-red-500 hover:text-white transition font-medium text-sm"
+                    className="px-3.5 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500 hover:text-white transition font-semibold text-xs"
                   >
                     Delete
                   </button>
@@ -146,7 +155,10 @@ function History() {
           </div>
         )}
       </main>
+
+      <Footer />
     </div>
   );
 }
+
 export default History;

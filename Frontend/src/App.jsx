@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import { Route, Routes, Navigate } from "react-router-dom";
 import { onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
 import { auth } from "./utils/firebase.js";
@@ -15,9 +15,9 @@ import PaymentFailed from "./pages/PaymentFailed.jsx";
 
 function App() {
   const dispatch = useDispatch();
-  const [loading, setLoading] = useState(true);
   const { userData } = useSelector((state) => state.user);
 
+  // Silent background session verification (Non-blocking)
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
@@ -28,29 +28,17 @@ function App() {
             const user = await loginWithFirebaseToken(freshIdToken);
             dispatch(setUserData(user));
           } catch {
-            await firebaseSignOut(auth);
+            await firebaseSignOut(auth).catch(() => {});
             dispatch(setUserData(null));
           }
         }
       } else {
         dispatch(setUserData(null));
       }
-      setLoading(false);
     });
 
     return () => unsubscribe();
   }, [dispatch]);
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-black flex items-center justify-center text-white">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-400"></div>
-        <span className="ml-3 italic text-gray-500">
-          Verifying session token...
-        </span>
-      </div>
-    );
-  }
 
   const isAuthenticated = Boolean(userData && (userData._id || userData.email));
 

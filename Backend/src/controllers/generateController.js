@@ -1,11 +1,28 @@
 import crypto from "crypto";
 import User from "../models/userModel.js";
+import Notes from "../models/notesModel.js";
 import { notesQueue } from "../queues/notesQueue.js";
+import { getRedisConnection } from "../config/redis.js";
 
 const GENERATION_COST = 10;
+const CACHE_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 Days
 
 const cleanText = (value = "", maxLength = 500) =>
   String(value).trim().slice(0, maxLength);
+
+const buildContentHash = (reqData) => {
+  const normalized = [
+    reqData.topic.toLowerCase().replace(/\s+/g, " "),
+    reqData.description.toLowerCase().replace(/\s+/g, " "),
+    reqData.classLevel.toLowerCase().replace(/\s+/g, " "),
+    reqData.examType.toLowerCase().replace(/\s+/g, " "),
+    reqData.revisionNotes ? "1" : "0",
+    reqData.includeDiagram ? "1" : "0",
+    reqData.includeCharts ? "1" : "0",
+  ].join("|");
+
+  return crypto.createHash("sha256").update(normalized).digest("hex");
+};
 
 export const generateController = async (req, res) => {
   try {
@@ -25,27 +42,33 @@ export const generateController = async (req, res) => {
         .json({ success: false, message: "Topic is required." });
     }
 
-    const idempotencyKey =
-      req.headers["idempotency-key"] ||
-      crypto
-        .createHash("sha256")
-        .update(`${req.userId}:${request.topic}:${Date.now()}`)
-        .digest("hex");
+    const contentHash = buildContentHash(request);
+    const cacheKey = `notes:hash:${contentHash}`;
+    const redis = getRedisConnection();
 
-    const jobId = `${req.userId}_${idempotencyKey}`;
-
-    const existingJob = await notesQueue.getJob(jobId);
-    if (existingJob) {
-      const user = await User.findById(req.userId).select("credits").lean();
-      return res.status(202).json({
-        success: true,
-        queued: true,
-        jobId: existingJob.id,
-        remainingCredits: user?.credits ?? 0,
-        message: "Notes generation already in progress.",
-      });
+    // 1. Check L1 Cache (Redis) -> O(1) instant response, 0 Gemini API calls
+    let cachedContent = null;
+    try {
+      const cachedRaw = await redis.get(cacheKey);
+      if (cachedRaw) cachedContent = JSON.parse(cachedRaw);
+    } catch (err) {
+      console.warn("[Cache] Redis read skipped:", err.message);
     }
 
+    // 2. Check L2 Cache (MongoDB) if L1 missed
+    if (!cachedContent) {
+      const existingGlobalNote = await Notes.findOne({ contentHash })
+        .select("content")
+        .lean();
+      if (existingGlobalNote?.content) {
+        cachedContent = existingGlobalNote.content;
+        redis
+          .set(cacheKey, JSON.stringify(cachedContent), "EX", CACHE_TTL_SECONDS)
+          .catch(() => {});
+      }
+    }
+
+    // 3. Atomic Credit Deduction (Even on cache hit, or charge reduced/standard cost)
     const user = await User.findOneAndUpdate(
       { _id: req.userId, credits: { $gte: GENERATION_COST } },
       { $inc: { credits: -GENERATION_COST } },
@@ -59,11 +82,59 @@ export const generateController = async (req, res) => {
       });
     }
 
+    // 4. Instant Serve on Cache Hit (Zero LLM Latency!)
+    if (cachedContent) {
+      const savedNote = await Notes.create({
+        user: req.userId,
+        contentHash,
+        topic: request.topic,
+        description: request.description,
+        classLevel: request.classLevel,
+        examType: request.examType,
+        revisionMode: request.revisionNotes,
+        includeDiagrams: request.includeDiagram,
+        includeCharts: request.includeCharts,
+        content: cachedContent,
+        servedFromCache: true,
+      });
+
+      return res.status(200).json({
+        success: true,
+        queued: false,
+        cached: true,
+        noteId: savedNote._id,
+        data: cachedContent,
+        remainingCredits: user.credits,
+        message: "Served instantly from semantic cache.",
+      });
+    }
+
+    // 5. Cache Miss -> Enqueue Async BullMQ Job with Idempotency
+    const idempotencyKey =
+      req.headers["idempotency-key"] || `${contentHash}_${Date.now()}`;
+    const jobId = `${req.userId}_${idempotencyKey}`;
+
+    const existingJob = await notesQueue.getJob(jobId);
+    if (existingJob) {
+      // Refund the duplicate deduction
+      await User.findByIdAndUpdate(req.userId, {
+        $inc: { credits: GENERATION_COST },
+      });
+      return res.status(202).json({
+        success: true,
+        queued: true,
+        jobId: existingJob.id,
+        remainingCredits: user.credits + GENERATION_COST,
+        message: "Notes generation already in progress.",
+      });
+    }
+
     try {
       const job = await notesQueue.add(
         "generate-notes",
         {
           userId: req.userId,
+          contentHash,
           request,
           cost: GENERATION_COST,
         },

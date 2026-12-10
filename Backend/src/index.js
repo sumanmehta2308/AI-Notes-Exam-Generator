@@ -16,9 +16,11 @@ import creditRouter from "./routes/creditsRoutes.js";
 import { globalLimiter } from "./middleware/rateLimit.js";
 import { errorHandler, notFound } from "./middleware/errorMiddleware.js";
 import { closeRedisConnection } from "./config/redis.js";
-import "./workers/notesWorker.js";
+import { startNotesWorker } from "./workers/notesWorker.js";
+
 const app = express();
 app.set("trust proxy", 1);
+
 app.use(
   helmet({
     crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
@@ -28,11 +30,12 @@ app.use(
 app.use(compression());
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
-app.use(globalLimiter);
+
 const allowedOrigins = (process.env.CLIENT_ORIGIN || "")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
+
 app.use(
   cors({
     origin(origin, callback) {
@@ -45,9 +48,11 @@ app.use(
   })
 );
 
+// Health & Root routes BEFORE rate limiter so uptime monitors never get 429
 app.get("/", (req, res) => {
   res.json({ message: "ExamNotes AI Backend Running" });
 });
+
 app.get("/healthz", (req, res) => {
   res.json({
     ok: true,
@@ -55,33 +60,44 @@ app.get("/healthz", (req, res) => {
     mongoState: mongoose.connection.readyState,
   });
 });
+
+// Apply distributed Redis rate limiting to all API routes
+app.use(globalLimiter);
+
 app.use("/auth", authRouter);
 app.use("/user", userRouter);
 app.use("/notes", notesRouter);
 app.use("/history", historyRouter);
 app.use("/pdf", pdfRouter);
 app.use("/credit", creditRouter);
+
 app.use(notFound);
 app.use(errorHandler);
+
 const startServer = async () => {
   await connectDb();
 
+  // Run embedded worker on free-tier single instance unless explicitly disabled
+  const worker =
+    process.env.RUN_EMBEDDED_WORKER !== "false" ? startNotesWorker() : null;
+
   const port = process.env.PORT || 8000;
   const server = app.listen(port, () => {
-    console.log(`[ExamNotes] API & Worker running on port ${port}`);
+    console.log(`[ExamNotes] API running on port ${port}`);
   });
 
-  const shutdown = async () => {
-    console.log("[ExamNotes] Shutting down API...");
+  const shutdown = async (signal) => {
+    console.log(`[ExamNotes] Received ${signal}, shutting down gracefully...`);
     server.close(async () => {
+      if (worker) await worker.close();
       await closeRedisConnection();
       await mongoose.disconnect();
       process.exit(0);
     });
   };
 
-  process.on("SIGINT", shutdown);
-  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
 };
 
 startServer().catch((error) => {

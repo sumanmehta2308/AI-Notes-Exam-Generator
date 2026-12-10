@@ -20,6 +20,7 @@ import { logoutApi } from "../services/api";
 
 const navItems = [
   { label: "Generator", path: "/notes", icon: FiBookOpen },
+  { label: "Library", path: "/history", icon: FiClock },
   { label: "Credits", path: "/price", icon: FiCreditCard },
 ];
 
@@ -31,7 +32,7 @@ function NavBar() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
 
   const credits = Number(userData?.credits || 0);
-  const isFreeMode = credits <= 0;
+  const isLowCredits = credits < 10;
 
   const handleSignOut = async () => {
     try {
@@ -52,7 +53,11 @@ function NavBar() {
           className="flex items-center gap-3 text-left"
           aria-label="Go to dashboard"
         >
-          <img src={logo} alt="ExamNotes AI" className="h-9 w-9" />
+          <img
+            src={logo}
+            alt="ExamNotes AI"
+            className="h-9 w-9 object-contain"
+          />
           <span className="hidden sm:block">
             <span className="block text-base font-semibold text-slate-950">
               ExamNotes AI
@@ -65,7 +70,20 @@ function NavBar() {
 
         <nav className="hidden items-center gap-2 md:flex">
           {navItems.map((item) => (
-            <NavItem key={item.path} {...item} />
+            <NavLink
+              key={item.path}
+              to={item.path}
+              className={({ isActive }) =>
+                `flex min-h-9 items-center gap-2 rounded-lg border px-3 text-sm font-semibold transition-all duration-200 ${
+                  isActive
+                    ? "border-teal-300 bg-teal-50 text-teal-900"
+                    : "border-transparent text-slate-600 hover:border-teal-200 hover:bg-teal-50 hover:text-teal-800"
+                }`
+              }
+            >
+              <item.icon className="h-4 w-4" />
+              {item.label}
+            </NavLink>
           ))}
         </nav>
 
@@ -74,7 +92,7 @@ function NavBar() {
             type="button"
             onClick={() => navigate("/price")}
             className={`hidden min-h-9 items-center gap-2 rounded-lg border px-3 text-sm font-semibold transition sm:flex ${
-              isFreeMode
+              isLowCredits
                 ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
                 : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
             }`}
@@ -119,39 +137,36 @@ function NavBar() {
                         {userData?.name || "My Account"}
                       </p>
                       <p className="truncate text-xs text-slate-500">
-                        {userData?.email || "user@example.com"}
+                        {userData?.email || ""}
                       </p>
                     </div>
 
                     <div className="py-1">
-                      <DropdownItem
-                        icon={FiClock}
-                        label="Generation History"
+                      <button
+                        type="button"
                         onClick={() => {
                           navigate("/history");
                           setProfileMenuOpen(false);
                         }}
-                      />
-                      <DropdownItem
-                        icon={FiDownload}
-                        label="Saved Notes & PDFs"
-                        onClick={() => {
-                          navigate("/history");
-                          setProfileMenuOpen(false);
-                        }}
-                      />
+                        className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-teal-700"
+                      >
+                        <FiDownload className="h-4 w-4 text-slate-400" />
+                        <span className="font-medium">Saved Notes & PDFs</span>
+                      </button>
                     </div>
 
                     <div className="border-t border-slate-100 py-1">
-                      <DropdownItem
-                        icon={FiLogOut}
-                        label="Sign out"
+                      <button
+                        type="button"
                         onClick={() => {
                           setProfileMenuOpen(false);
                           handleSignOut();
                         }}
-                        danger
-                      />
+                        className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-red-600 hover:bg-red-50"
+                      >
+                        <FiLogOut className="h-4 w-4 text-red-600" />
+                        <span className="font-medium">Sign out</span>
+                      </button>
                     </div>
                   </motion.div>
                 </>
@@ -180,19 +195,20 @@ function NavBar() {
           >
             <div className="space-y-1 px-4 py-3">
               {navItems.map((item) => (
-                <NavItem
+                <NavLink
                   key={item.path}
-                  {...item}
+                  to={item.path}
                   onClick={() => setMenuOpen(false)}
-                />
+                  className={({ isActive }) =>
+                    `flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold ${
+                      isActive ? "bg-teal-50 text-teal-900" : "text-slate-600"
+                    }`
+                  }
+                >
+                  <item.icon className="h-4 w-4" />
+                  {item.label}
+                </NavLink>
               ))}
-              <div className="my-2 h-px bg-slate-100" />
-              <NavItem
-                label="History & PDFs"
-                path="/history"
-                icon={FiClock}
-                onClick={() => setMenuOpen(false)}
-              />
               <button
                 type="button"
                 onClick={() => {
@@ -209,44 +225,6 @@ function NavBar() {
         )}
       </AnimatePresence>
     </header>
-  );
-}
-
-function NavItem({ label, path, icon: Icon, onClick }) {
-  return (
-    <NavLink
-      to={path}
-      onClick={onClick}
-      className={({ isActive }) =>
-        `flex min-h-9 items-center gap-2 rounded-lg border px-3 py-2 md:py-0 text-sm font-semibold transition-all duration-200 ${
-          isActive
-            ? "border-teal-300 bg-teal-50 text-teal-900"
-            : "border-transparent text-slate-600 hover:border-teal-200 hover:bg-teal-50 hover:text-teal-800"
-        }`
-      }
-    >
-      <Icon className="h-4 w-4" />
-      {label}
-    </NavLink>
-  );
-}
-
-function DropdownItem({ icon: Icon, label, onClick, danger = false }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors ${
-        danger
-          ? "text-red-600 hover:bg-red-50"
-          : "text-slate-700 hover:bg-slate-50 hover:text-teal-700"
-      }`}
-    >
-      <Icon
-        className={`h-4 w-4 ${danger ? "text-red-600" : "text-slate-400"}`}
-      />
-      <span className="font-medium">{label}</span>
-    </button>
   );
 }
 

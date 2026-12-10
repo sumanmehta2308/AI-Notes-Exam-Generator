@@ -1,155 +1,235 @@
 import React, { useState } from "react";
-import { motion } from "framer-motion";
-import { FcGoogle } from "react-icons/fc";
+import { AnimatePresence, motion } from "framer-motion";
+import { useDispatch, useSelector } from "react-redux";
+import { NavLink, useNavigate } from "react-router-dom";
 import {
-  FiBarChart2,
   FiBookOpen,
-  FiCheckCircle,
-  FiFileText,
+  FiClock,
+  FiCreditCard,
+  FiLogOut,
+  FiMenu,
+  FiUser,
+  FiX,
+  FiDownload,
+  FiZap,
 } from "react-icons/fi";
-import { signInWithPopup, signOut } from "firebase/auth";
-import { useDispatch } from "react-redux";
-import { useNavigate } from "react-router-dom";
-import { auth, provider } from "../utils/firebase";
-import { setUserData } from "../redux/userSlice";
-import { getApiErrorMessage, loginWithFirebaseToken } from "../services/api";
-import img from "../assets/img1.png";
+import { signOut as firebaseSignOut } from "firebase/auth";
+import { auth } from "../utils/firebase";
 import logo from "../assets/logo.png";
+import { setUserData } from "../redux/userSlice";
+import { logoutApi } from "../services/api";
 
-const features = [
-  { icon: FiBookOpen, label: "Exam notes" },
-  { icon: FiBarChart2, label: "Charts" },
-  { icon: FiFileText, label: "PDF library" },
+const navItems = [
+  { label: "Dashboard", path: "/", icon: FiZap },
+  { label: "Generator", path: "/notes", icon: FiBookOpen },
+  { label: "Library", path: "/history", icon: FiClock },
+  { label: "Credits", path: "/price", icon: FiCreditCard },
 ];
 
-function Auth() {
+function NavBar() {
+  const { userData } = useSelector((state) => state.user);
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const [isAuthenticating, setIsAuthenticating] = useState(false);
-  const [error, setError] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
 
-  const handleGoogleAuth = async () => {
-    if (isAuthenticating) return;
+  const credits = Number(userData?.credits || 0);
+  const isLowCredits = credits < 10;
 
+  const handleSignOut = async () => {
     try {
-      setError("");
-      setIsAuthenticating(true);
-
-      // Explicitly clear local sessions before popping open the account selector
-      try {
-        await signOut(auth);
-      } catch {
-        // Safe fallback if browser window contexts are empty
-      }
-
-      provider.setCustomParameters({ prompt: "select_account" });
-      const response = await signInWithPopup(auth, provider);
-      const idToken = await response.user.getIdToken();
-      const user = await loginWithFirebaseToken(idToken);
-
-      dispatch(setUserData(user));
-      navigate("/", { replace: true });
-    } catch (err) {
-      if (
-        err.code === "auth/popup-closed-by-user" ||
-        err.code === "auth/cancelled-popup-request"
-      ) {
-        setError("");
-      } else if (err.code === "auth/popup-blocked") {
-        setError("Allow popups for this site to continue with Google.");
-      } else {
-        setError(getApiErrorMessage(err));
-      }
+      await logoutApi();
+      await firebaseSignOut(auth);
     } finally {
-      setIsAuthenticating(false);
+      dispatch(setUserData(null));
+      navigate("/auth", { replace: true });
     }
   };
 
   return (
-    <main className="min-h-screen bg-[#f6f7fb] text-slate-950">
-      <div className="mx-auto grid min-h-screen w-full max-w-7xl gap-8 px-4 py-6 sm:px-6 lg:grid-cols-[0.95fr_1.05fr] lg:px-8">
-        <section className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-6 shadow-sm lg:p-8">
-          <div>
-            <div className="flex items-center gap-3">
-              <img src={logo} alt="ExamNotes AI" className="h-10 w-10" />
-              <div>
-                <h1 className="text-xl font-semibold">ExamNotes AI</h1>
-                <p className="text-sm text-slate-500">
-                  Professional study workspace
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-16 max-w-xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">
-                Secure access
-              </p>
-              <h2 className="mt-3 text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
-                Sign in to generate and manage your notes.
-              </h2>
-              <p className="mt-4 text-base leading-7 text-slate-600">
-                Your account is protected with Firebase Authentication. The
-                backend receives a verified Firebase token before creating a
-                secure session.
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-10">
-            {error && (
-              <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
-                {error}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={handleGoogleAuth}
-              disabled={isAuthenticating}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-lg bg-slate-950 px-5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-400 sm:w-auto"
-            >
-              <FcGoogle className="h-5 w-5" />
-              {isAuthenticating ? "Signing in" : "Continue with Google"}
-            </button>
-
-            <div className="mt-6 grid gap-2 sm:grid-cols-3">
-              {features.map((feature) => (
-                <div
-                  key={feature.label}
-                  className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600"
-                >
-                  <feature.icon className="h-4 w-4 text-teal-700" />
-                  {feature.label}
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <motion.section
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="relative hidden overflow-hidden rounded-lg border border-slate-200 bg-slate-950 lg:block"
+    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <button
+          type="button"
+          onClick={() => navigate("/")}
+          className="flex items-center gap-3 text-left"
+          aria-label="Go to dashboard"
         >
           <img
-            src={img}
-            alt="Generated notes preview"
-            className="h-full w-full object-cover opacity-70"
+            src={logo}
+            alt="ExamNotes AI"
+            className="h-9 w-9 object-contain"
           />
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/70 to-transparent p-8 text-white">
-            <div className="mb-4 inline-flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold backdrop-blur">
-              <FiCheckCircle className="h-4 w-4 text-teal-300" />
-              Firebase Auth ready
-            </div>
-            <h3 className="max-w-xl text-3xl font-semibold tracking-tight">
-              Generate once, save to your library, download from Firebase
-              Storage.
-            </h3>
+          <span className="hidden sm:block">
+            <span className="block text-base font-semibold text-slate-950">
+              ExamNotes AI
+            </span>
+            <span className="block text-[10px] uppercase tracking-wider text-slate-500">
+              Study Workspace
+            </span>
+          </span>
+        </button>
+
+        <nav className="hidden items-center gap-2 md:flex">
+          {navItems.map((item) => (
+            <NavLink
+              key={item.path}
+              to={item.path}
+              end={item.path === "/"}
+              className={({ isActive }) =>
+                `flex min-h-9 items-center gap-2 rounded-lg border px-3 text-sm font-semibold transition-all duration-200 ${
+                  isActive
+                    ? "border-teal-300 bg-teal-50 text-teal-900"
+                    : "border-transparent text-slate-600 hover:border-teal-200 hover:bg-teal-50 hover:text-teal-800"
+                }`
+              }
+            >
+              <item.icon className="h-4 w-4" />
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={() => navigate("/price")}
+            className={`hidden min-h-9 items-center gap-2 rounded-lg border px-3 text-sm font-semibold transition sm:flex ${
+              isLowCredits
+                ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+            }`}
+          >
+            <FiCreditCard className="h-4 w-4" />
+            {credits} Credits
+          </button>
+
+          <div className="relative hidden md:block">
+            <button
+              type="button"
+              onClick={() => setProfileMenuOpen((prev) => !prev)}
+              className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border-2 border-slate-200 bg-slate-100 transition-all hover:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2"
+            >
+              {userData?.avatar ? (
+                <img
+                  src={userData.avatar}
+                  alt={userData?.name || "User"}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <FiUser className="h-5 w-5 text-slate-600" />
+              )}
+            </button>
+
+            <AnimatePresence>
+              {profileMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setProfileMenuOpen(false)}
+                  />
+                  <motion.div
+                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                    transition={{ duration: 0.15, ease: "easeOut" }}
+                    className="absolute right-0 mt-2 w-56 origin-top-right rounded-xl border border-slate-200 bg-white py-2 shadow-lg z-40"
+                  >
+                    <div className="border-b border-slate-100 px-4 pb-2 pt-1">
+                      <p className="truncate text-sm font-semibold text-slate-900">
+                        {userData?.name || "My Account"}
+                      </p>
+                      <p className="truncate text-xs text-slate-500">
+                        {userData?.email || ""}
+                      </p>
+                    </div>
+
+                    <div className="py-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigate("/history");
+                          setProfileMenuOpen(false);
+                        }}
+                        className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-teal-700"
+                      >
+                        <FiDownload className="h-4 w-4 text-slate-400" />
+                        <span className="font-medium">Saved Notes & PDFs</span>
+                      </button>
+                    </div>
+
+                    <div className="border-t border-slate-100 py-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          handleSignOut();
+                        }}
+                        className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-red-600 hover:bg-red-50"
+                      >
+                        <FiLogOut className="h-4 w-4 text-red-600" />
+                        <span className="font-medium">Sign out</span>
+                      </button>
+                    </div>
+                  </motion.div>
+                </>
+              )}
+            </AnimatePresence>
           </div>
-        </motion.section>
+
+          <button
+            type="button"
+            onClick={() => setMenuOpen((value) => !value)}
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-700 md:hidden"
+            aria-label="Toggle navigation menu"
+          >
+            {menuOpen ? <FiX /> : <FiMenu />}
+          </button>
+        </div>
       </div>
-    </main>
+
+      <AnimatePresence>
+        {menuOpen && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="border-t border-slate-200 bg-white md:hidden overflow-hidden"
+          >
+            <div className="space-y-1 px-4 py-3">
+              {navItems.map((item) => (
+                <NavLink
+                  key={item.path}
+                  to={item.path}
+                  end={item.path === "/"}
+                  onClick={() => setMenuOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold ${
+                      isActive ? "bg-teal-50 text-teal-900" : "text-slate-600"
+                    }`
+                  }
+                >
+                  <item.icon className="h-4 w-4" />
+                  {item.label}
+                </NavLink>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  handleSignOut();
+                }}
+                className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50"
+              >
+                <FiLogOut className="h-4 w-4" />
+                Sign out
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </header>
   );
 }
 
-export default Auth;
+export default NavBar;
