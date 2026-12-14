@@ -5,7 +5,6 @@
 Instead of wrapping an LLM behind a blocking REST endpoint, this project is engineered around **asynchronous job queues (BullMQ)**, **SHA-256 prompt deduplication**, **multi-layer Redis caching**, and **idempotent Razorpay payments** so the backend stays responsive under heavy exam-season traffic spikes.
 
 - **Live App:** [https://ai-notes-exam-generator.vercel.app](https://ai-notes-exam-generator.vercel.app/)
-- **Demo Video (5-min Walkthrough):** `[ADD_YOUR_DEMO_VIDEO_LINK_HERE]`
 - **Repository:** [https://github.com/sumanmehta2308/AI-Notes-Exam-Generator](https://github.com/sumanmehta2308/AI-Notes-Exam-Generator)
 
 ---
